@@ -1,0 +1,285 @@
+{
+ "model": "Cao et al. (2024) 1.8 Ga full-plate model",
+ "citation": "Cao, X., Collins, A.S., Pisarevsky, S., Flament, N., Li, S., Hasterok, D., M\u00fcller, R.D. (2024). Earth's tectonic and plate boundary evolution over 1.8 billion years. Geoscience Frontiers 15, 101922. Data: https://doi.org/10.5281/zenodo.11536686 (CC BY 4.0)",
+ "maxTime": 1800,
+ "timeStep": 1,
+ "numTimes": 1801,
+ "numSeries": 340,
+ "numFeatures": 2917,
+ "cities": [
+  {
+   "name": "New York",
+   "lat": 40.71,
+   "lon": -74.01,
+   "plateId": 101,
+   "crustAge": 600.0,
+   "series": 0
+  },
+  {
+   "name": "Los Angeles",
+   "lat": 34.05,
+   "lon": -118.24,
+   "plateId": 101,
+   "crustAge": 150.0,
+   "series": 0
+  },
+  {
+   "name": "Mexico City",
+   "lat": 19.43,
+   "lon": -99.13,
+   "plateId": 215,
+   "crustAge": 250.0,
+   "series": 30
+  },
+  {
+   "name": "Rio de Janeiro",
+   "lat": -22.91,
+   "lon": -43.17,
+   "plateId": 201,
+   "crustAge": 520.0,
+   "series": 21
+  },
+  {
+   "name": "Buenos Aires",
+   "lat": -34.6,
+   "lon": -58.38,
+   "plateId": 22041,
+   "crustAge": 1000.0,
+   "series": 275
+  },
+  {
+   "name": "Lima",
+   "lat": -12.05,
+   "lon": -77.04,
+   "plateId": 201,
+   "crustAge": 450.0,
+   "series": 21
+  },
+  {
+   "name": "London",
+   "lat": 51.51,
+   "lon": -0.13,
+   "plateId": 315,
+   "crustAge": 420.0,
+   "series": 56
+  },
+  {
+   "name": "Paris",
+   "lat": 48.86,
+   "lon": 2.35,
+   "plateId": 305,
+   "crustAge": 420.0,
+   "series": 50
+  },
+  {
+   "name": "Rome",
+   "lat": 41.9,
+   "lon": 12.5,
+   "plateId": 307,
+   "crustAge": 319.0,
+   "series": 52
+  },
+  {
+   "name": "Moscow",
+   "lat": 55.76,
+   "lon": 37.62,
+   "plateId": 302,
+   "crustAge": 1800.0,
+   "series": 48
+  },
+  {
+   "name": "Cairo",
+   "lat": 30.04,
+   "lon": 31.24,
+   "plateId": 715,
+   "crustAge": 500.0,
+   "series": 160
+  },
+  {
+   "name": "Lagos",
+   "lat": 6.52,
+   "lon": 3.38,
+   "plateId": 760,
+   "crustAge": 1000.0,
+   "series": 165
+  },
+  {
+   "name": "Nairobi",
+   "lat": -1.29,
+   "lon": 36.82,
+   "plateId": 709,
+   "crustAge": 600.0,
+   "series": 157
+  },
+  {
+   "name": "Cape Town",
+   "lat": -33.92,
+   "lon": 18.42,
+   "plateId": 77032,
+   "crustAge": 500.0,
+   "series": 326
+  },
+  {
+   "name": "Istanbul",
+   "lat": 41.01,
+   "lon": 28.98,
+   "plateId": 338,
+   "crustAge": 319.0,
+   "series": 65
+  },
+  {
+   "name": "Dubai",
+   "lat": 25.2,
+   "lon": 55.27,
+   "plateId": 5031,
+   "crustAge": 550.0,
+   "series": 231
+  },
+  {
+   "name": "Delhi",
+   "lat": 28.61,
+   "lon": 77.21,
+   "plateId": 50101,
+   "crustAge": 3300.0,
+   "series": 299
+  },
+  {
+   "name": "Agra",
+   "lat": 27.18,
+   "lon": 78.04,
+   "plateId": 50101,
+   "crustAge": 3300.0,
+   "series": 299
+  },
+  {
+   "name": "Beijing",
+   "lat": 39.9,
+   "lon": 116.4,
+   "plateId": 601,
+   "crustAge": 2600.0,
+   "series": 108
+  },
+  {
+   "name": "Tokyo",
+   "lat": 35.68,
+   "lon": 139.69,
+   "plateId": 629,
+   "crustAge": 250.0,
+   "series": 126
+  },
+  {
+   "name": "Singapore",
+   "lat": 1.35,
+   "lon": 103.82,
+   "plateId": 64701,
+   "crustAge": 410.0,
+   "series": 316
+  },
+  {
+   "name": "Sydney",
+   "lat": -33.87,
+   "lon": 151.21,
+   "plateId": 801,
+   "crustAge": 450.0,
+   "series": 167
+  },
+  {
+   "name": "Auckland",
+   "lat": -36.85,
+   "lon": 174.76,
+   "plateId": 806,
+   "crustAge": 280.0,
+   "series": 171
+  },
+  {
+   "name": "Anchorage",
+   "lat": 61.22,
+   "lon": -149.9,
+   "plateId": 16112,
+   "crustAge": 50.0,
+   "series": 268
+  },
+  {
+   "name": "Reykjavik",
+   "lat": 64.15,
+   "lon": -21.94,
+   "plateId": 301,
+   "crustAge": 16.0,
+   "series": 47
+  },
+  {
+   "name": "Honolulu",
+   "lat": 21.31,
+   "lon": -157.86,
+   "plateId": 901,
+   "crustAge": 3.0,
+   "series": 199
+  },
+  {
+   "name": "Denver",
+   "lat": 39.74,
+   "lon": -104.99,
+   "plateId": 10103,
+   "crustAge": 1750.0,
+   "series": 262
+  },
+  {
+   "name": "Chicago",
+   "lat": 41.88,
+   "lon": -87.63,
+   "plateId": 10104,
+   "crustAge": 1670.0,
+   "series": 263
+  },
+  {
+   "name": "Toronto",
+   "lat": 43.65,
+   "lon": -79.38,
+   "plateId": 10105,
+   "crustAge": 1500.0,
+   "series": 264
+  },
+  {
+   "name": "Madrid",
+   "lat": 40.42,
+   "lon": -3.7,
+   "plateId": 304,
+   "crustAge": 600.0,
+   "series": 49
+  }
+ ],
+ "blocks": {
+  "rotations": [
+   0,
+   4898720
+  ],
+  "features": [
+   4898720,
+   46672
+  ],
+  "meshPos": [
+   4945392,
+   1437660
+  ],
+  "meshFeature": [
+   6383056,
+   479220
+  ],
+  "meshIndex": [
+   6862280,
+   3520200
+  ],
+  "linePos": [
+   10382480,
+   913386
+  ],
+  "lineFeature": [
+   11295872,
+   304462
+  ],
+  "lineIndex": [
+   11600336,
+   487000
+  ]
+ }
+}

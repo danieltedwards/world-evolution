@@ -1,0 +1,3 @@
+pygplates>=1.0
+numpy>=1.26
+mapbox_earcut>=1.0

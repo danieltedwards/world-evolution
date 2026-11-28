@@ -1,0 +1,76 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>World Evolution</title>
+    <meta name="description" content="An interactive, time-based 3D globe of Earth's history — from the first continents to today." />
+    <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><circle cx='50' cy='50' r='46' fill='%23164a7a'/><path d='M30 30q15-8 25 4t-5 22q-12 6-8 18-14-10-16-24t4-20zM62 58q12-4 18 6-4 12-16 14-6-10-2-20z' fill='%23c7a35c'/></svg>" />
+  </head>
+  <body>
+    <div id="globe"></div>
+
+    <div id="loading">
+      <div class="spinner"></div>
+      <div>Loading 1.8 billion years of plate motion… <span id="load-pct"></span></div>
+    </div>
+
+    <header id="info">
+      <h1>World Evolution</h1>
+      <div id="time-big">—</div>
+      <div id="units"></div>
+      <div id="super"></div>
+      <div id="confidence"></div>
+    </header>
+
+    <details id="layers" open>
+      <summary>Layers</summary>
+      <label title="Keep the camera centred on the continents as they drift"><input type="checkbox" id="opt-follow" checked /> Follow continents</label>
+      <label><input type="checkbox" id="opt-cities" checked /> Cities</label>
+      <label><input type="checkbox" id="opt-present" /> Today's coastlines</label>
+      <label><input type="checkbox" id="opt-grid" checked /> Lat / long grid</label>
+      <label><input type="checkbox" id="opt-rotate" /> Auto-rotate</label>
+      <button id="about-btn">About &amp; sources</button>
+    </details>
+
+    <div id="toast"></div>
+
+    <footer id="bar">
+      <div id="controls">
+        <button id="play" title="Play / pause (Space)">▶</button>
+        <select id="speed" title="How long it takes to play across the visible timeline">
+          <option value="120">Slow</option>
+          <option value="45" selected>Normal</option>
+          <option value="15">Fast</option>
+          <option value="5">Very fast</option>
+        </select>
+        <span id="rate"></span>
+        <div id="presets"></div>
+      </div>
+      <div id="timeline"></div>
+      <div id="hint">Scroll on the timeline to zoom in time · drag to pan · click to jump · double-click a period to zoom to it. Drag the globe to spin, scroll to zoom.</div>
+    </footer>
+
+    <dialog id="about">
+      <h2>About World Evolution</h2>
+      <p>
+        This is Phase 1 of an interactive, time-based globe of Earth's history: the movement of the
+        continents through deep time. Every coastline is carried on its tectonic plate using a published
+        plate reconstruction. Between the model's one-million-year samples, motion is interpolated smoothly.
+      </p>
+      <h3>What's real and what's stylised</h3>
+      <ul>
+        <li><b>Continent positions (0–1.8 billion years ago)</b>: Cao et al. (2024) full-plate model. Older positions depend on paleomagnetism, which can't pin down longitude, so treat deep-time east–west positions as approximate.</li>
+        <li><b>Coastline shapes</b> are today's coastlines and continental shelves carried back in time. Real ancient shorelines differed as sea level rose and fell. Mountain ranges and inland seas aren't modelled yet.</li>
+        <li><b>Before 1.8 billion years ago</b> is a hypothesis: only crust known to be that old is shown, parked in its 1.8 Ga position (hatched and grey).</li>
+        <li><b>Ice</b>: the last 5.3 million years follow the LR04 benthic δ¹⁸O record of global ice volume. Earlier glaciations (Snowball Earth, the Late Paleozoic Ice Age, etc.) use approximate dates.</li>
+        <li><b>Land colour</b> is stylised by paleolatitude (tropics, deserts, temperate, polar). It stays barren rock until land plants spread, ~470–360 million years ago.</li>
+      </ul>
+      <h3>Data sources</h3>
+      <ul id="credits"></ul>
+      <form method="dialog"><button>Close</button></form>
+    </dialog>
+
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>
