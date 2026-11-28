@@ -62,7 +62,8 @@ export async function loadEarth(onProgress: (f: number) => void): Promise<EarthD
   const [manifest, lr04, buf] = await Promise.all([
     fetch(base + "earth.json").then((r) => r.json() as Promise<Manifest>),
     fetch(base + "lr04.json").then((r) => r.json()),
-    fetchWithProgress(base + "earth.bin", onProgress),
+    // the file name can be overridden at build time for hosts that only serve known extensions
+    fetchWithProgress(base + (import.meta.env.VITE_EARTH_BIN || "earth.bin"), onProgress),
   ]);
   const b = manifest.blocks;
   const view = <T>(C: { new (b: ArrayBuffer, o: number, n: number): T; BYTES_PER_ELEMENT: number }, k: string) =>
