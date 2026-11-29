@@ -45,6 +45,7 @@ export class PeriodCard {
   constructor(private actions: CardActions) {
     this.el = document.createElement("aside");
     this.el.id = "card";
+    this.el.className = "panel-card";
     this.el.hidden = true;
     this.el.setAttribute("aria-live", "polite");
     document.body.appendChild(this.el);
@@ -52,6 +53,10 @@ export class PeriodCard {
     window.addEventListener("keydown", (ev) => {
       if (ev.key === "Escape" && !this.el.hidden) this.close();
     });
+  }
+
+  get isOpen() {
+    return !this.el.hidden;
   }
 
   open(u: Unit) {
@@ -91,6 +96,7 @@ export class PeriodCard {
   }
 
   close() {
+    if (this.el.hidden) return;
     this.el.hidden = true;
     this.current = null;
     this.actions.closed();

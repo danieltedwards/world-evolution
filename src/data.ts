@@ -18,6 +18,7 @@ export interface Manifest {
   numSeries: number;
   numFeatures: number;
   cities: City[];
+  places?: { id: string; plateId: number; series: number; crustAge: number }[];
   blocks: Record<string, [number, number]>;
 }
 
@@ -158,4 +159,20 @@ export async function loadTerrain(): Promise<Terrain> {
     paleo: bytes.subarray(0, n),
     present: bytes.subarray(n, n + dw * dh),
   };
+}
+
+export interface Tiles {
+  size: number;
+  boxes: { id: string; lat0: number; lon0: number; lat1: number; lon1: number }[];
+  data: Uint8Array<ArrayBuffer>;
+}
+
+/** High-resolution present-day terrain tiles around featured places. */
+export async function loadTiles(): Promise<Tiles> {
+  const base = import.meta.env.BASE_URL + "data/";
+  const meta = await fetch(base + "tiles.json").then((r) => r.json());
+  const res = await fetch(base + (import.meta.env.VITE_TILES_BIN || "tiles.bin"));
+  const buf: ArrayBuffer = await res.arrayBuffer();
+  const data = new Uint8Array(buf);
+  return { size: meta.size, boxes: meta.tiles, data };
 }

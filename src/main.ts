@@ -1,6 +1,8 @@
 import "./style.css";
 import { climateAt } from "./climate";
-import { loadEarth, loadTerrain, sampleRotations } from "./data";
+import { loadEarth, loadTerrain, loadTiles, sampleRotations } from "./data";
+import { PLACES, Place } from "./places";
+import { PhotoCredit, PlaceCard } from "./placeCard";
 import { EVENTS, EarthEvent } from "./events";
 import { EARTH_AGE, SUPERCONTINENTS, UNITS, Unit, formatTick, formatTime, unitsAt } from "./geotime";
 import { PeriodCard } from "./periodCard";
@@ -41,7 +43,10 @@ async function main() {
       setTime(e.t);
       showToast(e);
     },
-    onUnit: (u) => card.open(u),
+    onUnit: (u) => {
+      placeCard.close();
+      card.open(u);
+    },
   });
 
   // ------------------------------------------------------------------ period cards
@@ -65,7 +70,109 @@ async function main() {
     },
     closed: () => timeline.select(null),
   });
+
+  // ------------------------------------------------------------------ places
+  const imgBase = import.meta.env.BASE_URL + "places/";
+  const credits: Record<string, PhotoCredit> = await fetch(imgBase + "credits.json")
+    .then((r) => (r.ok ? r.json() : {}))
+    .catch(() => ({}));
+  let storyTimer = 0;
+  const stopStory = () => {
+    clearTimeout(storyTimer);
+    storyTimer = 0;
+    placeCard.setStoryPlaying(false);
+  };
+  const showChapterTime = (ct: number) => {
+    // frame the chapter: deep-time chapters show millions of years, recent ones centuries
+    timeline.setView(Math.min(EARTH_AGE, Math.max(ct * 3, 4e-4)), 0);
+    setTime(ct);
+  };
+  const placeCard = new PlaceCard({
+    chapter: (p, c) => {
+      stopStory();
+      setPlaying(false);
+      globe.focusPlace(p);
+      showChapterTime(c.t);
+    },
+    playStory: (p) => {
+      if (placeCard.storyPlaying) return stopStory();
+      setPlaying(false);
+      globe.focusPlace(p);
+      placeCard.setStoryPlaying(true);
+      let i = 0;
+      const step = () => {
+        if (!placeCard.isOpen || placeCard.place !== p) return stopStory();
+        if (i >= p.chapters.length) return stopStory();
+        showChapterTime(p.chapters[i].t);
+        placeCard.reveal(i);
+        i++;
+        storyTimer = window.setTimeout(step, 6500);
+      };
+      step();
+    },
+    flyTo: (p) => globe.focusPlace(p),
+    closed: () => {
+      stopStory();
+      globe.focusPlace(null);
+    },
+  }, credits, imgBase);
+
+  const selectPlace = (p: Place) => {
+    card.close();
+    placesMenu.hidden = true;
+    globe.opts.follow = false;
+    $<HTMLInputElement>("opt-follow").checked = false;
+    globe.focusPlace(p);
+    placeCard.open(p, t);
+    if (import.meta.env.DEV || location.search.includes("debug")) (window as unknown as Record<string, unknown>).__globe = globe;
+  };
+  globe.setPlaces(PLACES, selectPlace);
+
+  // keep the globe's centre in the open area beside (desktop) or above (phone) an open panel
+  const recenter = () => {
+    const panel = [...document.querySelectorAll<HTMLElement>(".panel-card")].find((e) => !e.hidden);
+    if (!panel) return globe.setCenter(null);
+    const r = panel.getBoundingClientRect();
+    const W = window.innerWidth, H = window.innerHeight;
+    if (r.left > W * 0.4) {
+      globe.setCenter([r.left / 2, (H - $("bar").offsetHeight) / 2]);
+    } else {
+      const top = $("info").getBoundingClientRect().bottom;
+      globe.setCenter([W / 2, (top + r.top) / 2]);
+    }
+  };
+  const mo = new MutationObserver(() => requestAnimationFrame(recenter));
+  document.querySelectorAll(".panel-card").forEach((e) => mo.observe(e, { attributes: true, attributeFilter: ["hidden"] }));
+  window.addEventListener("resize", () => requestAnimationFrame(recenter));
+  loadTiles()
+    .then((tl) => globe.setTiles(tl))
+    .catch((err) => console.warn("Place tiles unavailable:", err));
+
+  const placesBtn = $<HTMLButtonElement>("places-btn");
+  const placesMenu = $<HTMLDivElement>("places-menu");
+  placesMenu.innerHTML = PLACES.map(
+    (p, i) => `<button role="menuitem" data-i="${i}"><span>${p.name}</span><small>${p.subtitle}</small></button>`,
+  ).join("");
+  placesMenu.addEventListener("click", (ev) => {
+    const b = (ev.target as HTMLElement).closest<HTMLElement>("[data-i]");
+    if (b) selectPlace(PLACES[Number(b.dataset.i)]);
+  });
+  placesBtn.addEventListener("click", (ev) => {
+    ev.stopPropagation();
+    const open = placesMenu.hidden;
+    placesMenu.hidden = !open;
+    placesBtn.setAttribute("aria-expanded", String(open));
+    if (open) {
+      const r = placesBtn.getBoundingClientRect();
+      placesMenu.style.left = `${Math.max(8, Math.min(r.left, window.innerWidth - placesMenu.offsetWidth - 8))}px`;
+      placesMenu.style.top = `${r.top - placesMenu.offsetHeight - 8}px`;
+    }
+  });
+  document.addEventListener("click", (ev) => {
+    if (!placesMenu.hidden && !placesMenu.contains(ev.target as Node)) placesMenu.hidden = true;
+  });
   const openUnit = (u: Unit) => {
+    placeCard.close();
     timeline.select(u);
     card.open(u);
   };
@@ -110,6 +217,10 @@ async function main() {
   };
   opt("opt-follow", "follow");
   globe.onUserRotate = () => {
+    if (globe.focused) {
+      globe.focusPlace(null);
+      stopStory();
+    }
     globe.opts.follow = false;
     $<HTMLInputElement>("opt-follow").checked = false;
   };
@@ -130,6 +241,7 @@ async function main() {
   $("credits").innerHTML = `
     <li><b>Plate model</b>: ${m.citation}. Distributed by <a href="https://www.earthbyte.org" target="_blank" rel="noopener">EarthByte</a> / <a href="https://www.gplates.org" target="_blank" rel="noopener">GPlates</a>.</li>
     <li><b>Terrain &amp; ancient coastlines</b>: Scotese, C. R. &amp; Wright, N. (2018). PALEOMAP Paleodigital Elevation Models (PaleoDEMS) for the Phanerozoic. <a href="https://doi.org/10.5281/zenodo.5460860" target="_blank" rel="noopener">doi:10.5281/zenodo.5460860</a> (CC BY 4.0).</li>
+    <li><b>Place close-ups</b>: NOAA ETOPO1 1 arc-minute global relief (Amante &amp; Eakins 2009, <a href="https://doi.org/10.7289/V5C8276M" target="_blank" rel="noopener">doi:10.7289/V5C8276M</a>). Photos from Wikimedia Commons, credited on each photo.</li>
     <li><b>Ice volume</b>: Lisiecki, L. E. &amp; Raymo, M. E. (2005). A Pliocene–Pleistocene stack of 57 globally distributed benthic δ¹⁸O records. Paleoceanography 20, PA1003.</li>
     <li><b>Geologic time scale</b>: International Commission on Stratigraphy, International Chronostratigraphic Chart v2023/09.</li>`;
 
@@ -228,6 +340,7 @@ async function main() {
       sampleRotations(data, t, rotations);
       globe.setState(t, rotations, climateAt(t, data.lr04, m.maxTime));
       updateInfo();
+      placeCard.update(t);
       saveHash();
     }
     updateRate();
