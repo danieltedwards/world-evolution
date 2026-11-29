@@ -21,6 +21,7 @@ import html
 import io
 import json
 import re
+import sys
 import time
 import urllib.parse
 import urllib.request
@@ -53,7 +54,7 @@ def get(url: str, tries: int = 6) -> bytes:
             if getattr(e, "code", None) == 404 or k == tries - 1:
                 raise
             print(f"    retry ({e})")
-            time.sleep(20 * (k + 1))
+            time.sleep(60 * (k + 1))
     raise RuntimeError("unreachable")
 
 
@@ -102,7 +103,8 @@ def build_photos() -> None:
             key = ph["key"]
             done = key in credits and (IMG / f"{key}.jpg").exists()
             # re-fetch older 800 px downloads, and photos whose chosen file changed
-            if done and credits[key].get("width", 0) >= 1000 and (not ph.get("file") or credits[key]["file"] == ph["file"].removeprefix("File:")):
+            upgrade = "--upgrade" in sys.argv and credits.get(key, {}).get("width", 0) < 1000
+            if done and not upgrade and (not ph.get("file") or credits[key]["file"] == ph["file"].removeprefix("File:")):
                 continue
             if ph.get("file"):
                 # a hand-picked Wikimedia Commons file
@@ -145,7 +147,7 @@ def build_photos() -> None:
                 "width": img.width, "height": img.height,
             }
             credits_path.write_text(json.dumps(credits, indent=1, ensure_ascii=False))
-            time.sleep(4)  # be gentle with the API
+            time.sleep(20)  # be gentle: Wikimedia rate-limits shared addresses hard
     credits_path.write_text(json.dumps(credits, indent=1, ensure_ascii=False))
     print(f"  {len(credits)} photos credited")
 
