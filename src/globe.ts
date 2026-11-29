@@ -314,7 +314,7 @@ export class Globe {
   private placeLayer!: HTMLDivElement;
   private pins: { el: HTMLButtonElement; series: number; xyz: [number, number, number]; crustAge: number }[] = [];
   private landmarks: { el: HTMLDivElement; series: number; xyz: [number, number, number]; lm: Landmark }[] = [];
-  private focus: { series: number; xyz: [number, number, number]; fly: boolean; dist: number } | null = null;
+  private focus: { series: number; xyz: [number, number, number]; fly: boolean; dist: number; zoom?: boolean } | null = null;
   private curT = 0;
   private featCentroid: Float32Array; // per land feature: present-day centroid xyz * area
   private followTarget = new THREE.Vector3();
@@ -324,6 +324,8 @@ export class Globe {
   /** A tap (not a drag) on the globe, in canvas pixels. */
   onTap: (x: number, y: number, pointerType: string) => void = () => {};
   fossils: FossilLayer | null = null;
+  private velocity: THREE.Vector3 | null = null; // angular velocity while dragging (axis * rad/s)
+  private spin: THREE.Vector3 | null = null; // momentum after release
   opts: GlobeOptions = { follow: true, showCities: true, showPresent: false, showGrid: true, autoRotate: false };
 
   constructor(private container: HTMLElement, private data: EarthData) {
@@ -343,27 +345,78 @@ export class Globe {
     this.controls.minDistance = 1.02;
     this.controls.maxDistance = 9;
     this.controls.autoRotateSpeed = 0.4;
-    // Dragging the globe (not wheel-zooming, not a tap) hands the camera back to the user;
-    // a tap picks whatever is under the finger.
+    // Google-Earth-style dragging: the point you grab stays under your finger at every zoom,
+    // with a little momentum when you let go. OrbitControls only handles zoom (wheel / pinch).
+    // A drag also hands the camera back to the user (stops follow / place lock); a tap picks.
+    this.controls.enableRotate = false;
     {
       const el = this.renderer.domElement;
+      const active = new Set<number>();
       let down: { x: number; y: number; t: number; moved: boolean } | null = null;
+      let grab: THREE.Vector3 | null = null;
+      let lastMove = 0;
+      let lastXY = [0, 0];
       el.addEventListener("pointerdown", (ev) => {
+        lastXY = [ev.clientX, ev.clientY];
+        active.add(ev.pointerId);
+        el.setPointerCapture(ev.pointerId);
+        this.spin = null;
+        if (active.size > 1) {
+          grab = null; // pinch: leave it to OrbitControls
+          down = null;
+          return;
+        }
         down = { x: ev.clientX, y: ev.clientY, t: performance.now(), moved: false };
+        grab = this.surfacePoint(ev.clientX, ev.clientY);
+        this.velocity = null;
+        lastMove = performance.now();
       });
       el.addEventListener("pointermove", (ev) => {
-        if (down && !down.moved && Math.hypot(ev.clientX - down.x, ev.clientY - down.y) > 5) {
+        if (!down || active.size !== 1) return;
+        if (!down.moved && Math.hypot(ev.clientX - down.x, ev.clientY - down.y) > 5) {
           down.moved = true;
           this.onUserRotate();
         }
+        if (!down.moved) return;
+        const now = performance.now();
+        const hit = this.surfacePoint(ev.clientX, ev.clientY);
+        let q: THREE.Quaternion;
+        if (grab && hit) {
+          q = new THREE.Quaternion().setFromUnitVectors(hit, grab);
+        } else {
+          // finger off the globe: rotate by screen motion, scaled by height above the surface
+          const k = (2 / el.clientHeight) * Math.max(0.05, this.camera.position.length() - 1) * 1.1;
+          const dx = ev.clientX - lastXY[0], dy = ev.clientY - lastXY[1];
+          const up = new THREE.Vector3(0, 1, 0).applyQuaternion(this.camera.quaternion);
+          const right = new THREE.Vector3(1, 0, 0).applyQuaternion(this.camera.quaternion);
+          q = new THREE.Quaternion().setFromAxisAngle(up, -dx * k).multiply(new THREE.Quaternion().setFromAxisAngle(right, -dy * k));
+        }
+        this.orbitBy(q);
+        lastXY = [ev.clientX, ev.clientY];
+        // momentum: remember the angular velocity of the last moves
+        const dt = Math.max(1, now - lastMove) / 1000;
+        lastMove = now;
+        const axis = new THREE.Vector3(q.x, q.y, q.z);
+        const sin = axis.length();
+        if (sin > 1e-9) {
+          const ang = 2 * Math.atan2(sin, q.w);
+          const w = axis.normalize().multiplyScalar(ang / dt);
+          this.velocity = this.velocity ? this.velocity.lerp(w, 0.5) : w;
+        }
       });
-      el.addEventListener("pointerup", (ev) => {
+      const up = (ev: PointerEvent) => {
+        active.delete(ev.pointerId);
         if (down && !down.moved && performance.now() - down.t < 500) {
           const r = el.getBoundingClientRect();
           this.onTap(ev.clientX - r.left, ev.clientY - r.top, ev.pointerType);
         }
+        if (down?.moved && this.velocity && performance.now() - lastMove < 80) this.spin = this.velocity.clone();
+        this.velocity = null;
         down = null;
-      });
+        grab = null;
+      };
+      el.addEventListener("pointerup", up);
+      el.addEventListener("pointercancel", up);
     }
     this.featCentroid = this.computeCentroids();
 
@@ -596,9 +649,30 @@ export class Globe {
 
   private center: [number, number] | null = null;
 
-  /** Draw the globe's centre at this screen point (e.g. beside an open panel); null = middle. */
+  private centerTarget: [number, number] | null = null;
+
+  /** Draw the globe's centre at this screen point (the open area between panels); glides there. */
   setCenter(c: [number, number] | null) {
-    this.center = c;
+    this.centerTarget = c;
+    if (!this.center) {
+      this.center = c;
+      this.resize();
+    }
+  }
+
+  private glideCenter(dt: number) {
+    const w = this.container.clientWidth, h = this.container.clientHeight;
+    const target = this.centerTarget ?? [w / 2, h / 2];
+    const cur = this.center ?? [w / 2, h / 2];
+    if (Math.abs(cur[0] - target[0]) < 0.5 && Math.abs(cur[1] - target[1]) < 0.5) {
+      if (this.center && (this.center[0] !== target[0] || this.center[1] !== target[1])) {
+        this.center = [target[0], target[1]];
+        this.resize();
+      }
+      return;
+    }
+    const k = 1 - Math.exp(-dt * 6);
+    this.center = [cur[0] + (target[0] - cur[0]) * k, cur[1] + (target[1] - cur[1]) * k];
     this.resize();
   }
 
@@ -640,6 +714,32 @@ export class Globe {
   setFossils(f: Fossils) {
     this.fossils = new FossilLayer(f, this.plateUniforms.uRot, this.camDist);
     this.scene.add(this.fossils.points);
+  }
+
+  /** World-space unit vector of the globe surface under a screen point, or null. */
+  private surfacePoint(clientX: number, clientY: number): THREE.Vector3 | null {
+    const rect = this.renderer.domElement.getBoundingClientRect();
+    const ndc = new THREE.Vector2(((clientX - rect.left) / rect.width) * 2 - 1, -((clientY - rect.top) / rect.height) * 2 + 1);
+    this.camera.updateMatrixWorld();
+    const ray = new THREE.Raycaster();
+    ray.setFromCamera(ndc, this.camera);
+    const hit = ray.ray.intersectSphere(new THREE.Sphere(new THREE.Vector3(), 1), new THREE.Vector3());
+    return hit ? hit.normalize() : null;
+  }
+
+  /** Swing the camera around the globe's centre (keeps north up). */
+  private orbitBy(q: THREE.Quaternion) {
+    const d = this.camera.position.length();
+    const p = this.camera.position.clone().applyQuaternion(q).normalize();
+    // stay a little away from the poles, where "north up" breaks down
+    const maxY = Math.cos(THREE.MathUtils.degToRad(3));
+    if (Math.abs(p.y) > maxY) {
+      const h = Math.sqrt(1 - maxY * maxY) / Math.max(1e-6, Math.hypot(p.x, p.z));
+      p.set(p.x * h, Math.sign(p.y) * maxY, p.z * h);
+    }
+    this.camera.position.copy(p.multiplyScalar(d));
+    this.camera.lookAt(0, 0, 0);
+    this.camera.updateMatrixWorld();
   }
 
   /** Index of the fossil site nearest a canvas point, or -1. */
@@ -697,6 +797,14 @@ export class Globe {
     if (!a) return;
     this.focus = { series: a.series, xyz: latLonToXyz(p.lat, p.lon), fly: true, dist: 1.0 + p.tileDeg * 0.022 };
     this.controls.minDistance = 1.004;
+  }
+
+  /** While locked on a place, ease the camera to this distance (e.g. zoom out for deep time). */
+  setFocusDistance(d: number) {
+    if (this.focus) {
+      this.focus.dist = d;
+      this.focus.zoom = true;
+    }
   }
 
   get focused() {
@@ -781,12 +889,28 @@ export class Globe {
       const target = toThree(rotate(this.rotData, f.series * 4, f.xyz)).normalize();
       let d = this.camera.position.length();
       const cur = this.camera.position.clone().normalize();
-      cur.lerp(target, 1 - Math.exp(-dt * (f.fly ? 2.2 : 6))).normalize();
       if (f.fly) {
+        // fly in, then lock on
+        cur.lerp(target, 1 - Math.exp(-dt * 2.2)).normalize();
         d += (f.dist - d) * (1 - Math.exp(-dt * 1.8));
         if (Math.abs(d - f.dist) < 0.003 && cur.dot(target) > 0.9999) f.fly = false;
+      } else {
+        // locked: the camera rides exactly with the place as its plate moves
+        cur.copy(target);
+        if (f.zoom) {
+          d += (f.dist - d) * (1 - Math.exp(-dt * 1.5));
+          if (Math.abs(d - f.dist) < 0.002) f.zoom = false;
+        }
       }
       this.camera.position.copy(cur.multiplyScalar(d));
+    } else if (this.spin) {
+      // momentum after a flick, fading out over about a third of a second
+      const w = this.spin.length();
+      if (w < 0.01) this.spin = null;
+      else {
+        this.orbitBy(new THREE.Quaternion().setFromAxisAngle(this.spin.clone().normalize(), w * dt));
+        this.spin.multiplyScalar(Math.exp(-dt / 0.3));
+      }
     } else if (this.opts.follow && this.followTarget.lengthSq() > 0) {
       // ease the camera toward the centre of the continents
       const d = this.camera.position.length();
@@ -796,16 +920,14 @@ export class Globe {
       this.camera.position.copy(cur.multiplyScalar(d));
     }
     this.controls.autoRotate = this.opts.autoRotate && !this.opts.follow && !this.focus;
+    this.glideCenter(dt);
     if (this.terrain && this.terrainFade < 1 && this.lastClimate) {
       this.terrainFade = Math.min(1, this.terrainFade + dt / 1.2);
       this.updateTerrain(this.lastT, this.lastClimate);
     }
-    // Scale drag and zoom by the camera's height above the surface, so the ground
-    // stays under your finger when zoomed in (OrbitControls rotates by a fixed
-    // angle per pixel, which sweeps across continents when you're close).
+    // Zoom steps scale with the camera's height above the surface.
     const dist = this.camera.position.length();
     const h = dist - 1;
-    this.controls.rotateSpeed = Math.min(1, 0.12 * h * (1 + 0.5 * h * h));
     // each zoom step changes the height above the ground by a similar fraction
     this.controls.zoomSpeed = Math.min(2, Math.max(0.15, (2.5 * h) / dist));
     this.controls.update();

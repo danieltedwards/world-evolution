@@ -325,3 +325,51 @@ dialog a { color: #9cc9ff; }
 .card-fossils li { display: grid; grid-template-columns: 110px 1fr 52px; gap: 8px; align-items: center; font-size: 12px; }
 .card-fossils i { height: 8px; width: var(--w); background: var(--c); border-radius: 4px; }
 .card-fossils b { text-align: right; font-weight: 500; color: var(--muted); font-variant-numeric: tabular-nums; }
+
+/* ---------------------------------------------------------------- collapsed panels (while playing) */
+.card-mini { display: none; }
+.card-min {
+  font: inherit; font-size: 12px; color: var(--text); cursor: pointer; flex: none;
+  background: rgba(255,255,255,0.08); border: 1px solid var(--border); border-radius: 8px; padding: 0 10px; height: 32px;
+}
+.panel-card.collapsed {
+  top: auto; bottom: calc(var(--bar-h) + 28px + var(--sb));
+  max-height: none; overflow: hidden; padding: 8px 10px;
+}
+.panel-card.collapsed > :not(.card-mini) { display: none !important; }
+.panel-card.collapsed .card-mini { display: flex; align-items: center; gap: 8px; }
+.mini-text { flex: 1; min-width: 0; display: grid; }
+.mini-text b { font-size: 14px; }
+.mini-sub { font-size: 12px; color: var(--accent); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.mini-btn {
+  font: inherit; font-size: 13px; font-weight: 600; color: #1a1405; cursor: pointer; flex: none;
+  background: var(--accent); border: 0; border-radius: 8px; padding: 0 12px; height: 32px;
+}
+@media (max-width: 720px) {
+  .panel-card.collapsed { bottom: calc(var(--bar-h) + 16px + var(--sb)); }
+}
+
+/* event pause toast with actions */
+#toast.interactive { pointer-events: auto; }
+.toast-actions { display: flex; gap: 6px; margin-top: 8px; flex-wrap: wrap; }
+.toast-actions a, .toast-actions button {
+  font: inherit; font-size: 12px; color: var(--text); text-decoration: none; cursor: pointer;
+  background: rgba(255,255,255,0.08); border: 1px solid var(--border); border-radius: 8px; padding: 5px 10px;
+}
+.toast-actions button[data-act="continue"] { background: var(--accent); color: #1a1405; border-color: transparent; font-weight: 600; }
+.hold-bar { height: 3px; margin-top: 8px; border-radius: 2px; background: rgba(255,255,255,0.12); overflow: hidden; }
+.hold-bar i { display: block; height: 100%; width: 100%; background: var(--accent); transform-origin: left; }
+#pause-events { display: flex; align-items: center; gap: 6px; font-size: 12px; color: var(--muted); cursor: pointer; user-select: none; }
+@keyframes hold { from { transform: scaleX(1); } to { transform: scaleX(0); } }
+#layers { max-height: calc(100vh - var(--bar-h) - 48px - var(--st) - var(--sb)); overflow-y: auto; overscroll-behavior: contain; }
+@media (max-width: 720px) {
+  body.has-strip #toast { bottom: calc(var(--bar-h) + 88px + var(--sb)) !important; }
+  #toast { max-width: calc(100vw - 16px); right: 8px; padding: 8px 12px; }
+  #toast p { font-size: 12px; line-height: 1.4; }
+  #toast b { font-size: 14px; }
+}
+@media (max-width: 720px) {
+  /* while playing: a slimmer top panel, and captions just under it so the globe stays in view */
+  body.playing #super, body.playing #confidence { display: none; }
+  body.playing #toast, body.playing.has-strip #toast { top: calc(var(--info-h, 90px) + 8px); bottom: auto !important; }
+}

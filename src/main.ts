@@ -53,6 +53,8 @@ async function main() {
 
   // ------------------------------------------------------------------ period cards
   let stopAt = 0; // playback stops here (Ma); 0 = present
+  let holdUntil = 0; // while playing: paused at a key event until this time (ms)
+  const HOLD_MS = 7000;
   const card = new PeriodCard({
     play: (u) => {
       const pad = (u.start - u.end) * 0.03;
@@ -84,39 +86,97 @@ async function main() {
   const credits: Record<string, PhotoCredit> = await fetch(imgBase + "credits.json")
     .then((r) => (r.ok ? r.json() : {}))
     .catch(() => ({}));
-  let storyTimer = 0;
-  const stopStory = () => {
-    clearTimeout(storyTimer);
-    storyTimer = 0;
-    placeCard.setStoryPlaying(false);
+  // Story player: travel smoothly through time from chapter to chapter (camera locked on
+  // the place), then hold on each chapter long enough to read it.
+  const CHAPTER_HOLD = 10000; // ms
+  type Story = {
+    p: Place; i: number; once: boolean; phase: "travel" | "hold";
+    from: number; to: number; t0: number; dur: number; holdEnd: number; pausedAt: number;
   };
-  const showChapterTime = (ct: number) => {
-    // frame the chapter: deep-time chapters show millions of years, recent ones centuries
-    timeline.setView(Math.min(EARTH_AGE, Math.max(ct * 3, 4e-4)), 0);
-    setTime(ct);
+  let story: Story | null = null;
+  const logLerp = (a: number, b: number, k: number) => {
+    const e = 1e-4; // so recent dates (years ago) and deep time interpolate evenly
+    return Math.exp(Math.log(a + e) + (Math.log(b + e) - Math.log(a + e)) * k) - e;
+  };
+  const travelTo = (s: Story, now: number) => {
+    const c = s.p.chapters[s.i];
+    s.phase = "travel";
+    s.from = t;
+    s.to = c.t;
+    s.t0 = now;
+    const decades = Math.abs(Math.log10((s.from + 1e-4) / (s.to + 1e-4)));
+    s.dur = Math.abs(s.from - s.to) < 1e-6 ? 600 : Math.min(8000, 2500 + 1200 * decades);
+    timeline.setView(Math.min(EARTH_AGE, Math.max(s.from, s.to, 4e-4) * 1.6), 0);
+    placeCard.reveal(s.i);
+    // deep-time chapters: pull back to watch the continent drift; recent ones: close in on the place
+    const close = 1 + s.p.tileDeg * 0.022;
+    globe.setFocusDistance(c.t >= 20 ? 2.3 : c.t >= 0.5 ? 1.6 : close);
+  };
+  const stopStory = () => {
+    story = null;
+    placeCard.setStoryPlaying(false);
+    refreshPlayButton();
+  };
+  const startStory = (p: Place, i = 0, once = false) => {
+    setPlaying(false);
+    globe.focusPlace(p);
+    story = { p, i, once, phase: "travel", from: t, to: t, t0: 0, dur: 0, holdEnd: 0, pausedAt: 0 };
+    travelTo(story, performance.now());
+    placeCard.setStoryPlaying(!once);
+    if (!once) placeCard.collapse(true);
+    refreshPlayButton();
+  };
+  const pauseStory = (pause: boolean) => {
+    if (!story) return;
+    const now = performance.now();
+    if (pause && !story.pausedAt) story.pausedAt = now;
+    else if (!pause && story.pausedAt) {
+      const d = now - story.pausedAt;
+      story.t0 += d;
+      story.holdEnd += d;
+      story.pausedAt = 0;
+    }
+    placeCard.setStoryPlaying(!story.pausedAt && !story.once);
+    refreshPlayButton();
+  };
+  const stepStory = (now: number) => {
+    const s = story;
+    if (!s || s.pausedAt) return;
+    if (!placeCard.isOpen || placeCard.place !== s.p) return stopStory();
+    if (s.phase === "travel") {
+      const k = Math.min(1, (now - s.t0) / s.dur);
+      const ease = k < 0.5 ? 2 * k * k : 1 - Math.pow(-2 * k + 2, 2) / 2;
+      setTime(logLerp(s.from, s.to, ease));
+      if (k >= 1) {
+        setTime(s.to);
+        s.phase = "hold";
+        s.holdEnd = now + CHAPTER_HOLD;
+        timeline.setView(Math.min(EARTH_AGE, Math.max(s.to * 3, 4e-4)), 0);
+        const c = s.p.chapters[s.i];
+        if (!s.once) {
+          showHtmlToast(
+            `<span>${formatTime(c.t, false)} · ${s.p.name}</span><b>${c.title}</b><p>${c.text}</p>` +
+              `<div class="toast-actions"><button data-act="story-next">Next ›</button><button data-act="story-pause">❚❚ Pause</button><button data-act="show-panel">Show panel</button></div>` +
+              `<div class="hold-bar"><i style="animation: hold ${CHAPTER_HOLD}ms linear forwards"></i></div>`,
+            CHAPTER_HOLD,
+            true,
+          );
+        }
+      }
+    } else if (now >= s.holdEnd) {
+      if (s.once || s.i + 1 >= s.p.chapters.length) return stopStory();
+      s.i++;
+      travelTo(s, now);
+    }
   };
   const placeCard = new PlaceCard({
-    chapter: (p, c) => {
-      stopStory();
-      setPlaying(false);
-      globe.focusPlace(p);
-      showChapterTime(c.t);
-    },
+    chapter: (p, c) => startStory(p, p.chapters.indexOf(c), true),
     playStory: (p) => {
-      if (placeCard.storyPlaying) return stopStory();
-      setPlaying(false);
-      globe.focusPlace(p);
-      placeCard.setStoryPlaying(true);
-      let i = 0;
-      const step = () => {
-        if (!placeCard.isOpen || placeCard.place !== p) return stopStory();
-        if (i >= p.chapters.length) return stopStory();
-        showChapterTime(p.chapters[i].t);
-        placeCard.reveal(i);
-        i++;
-        storyTimer = window.setTimeout(step, 6500);
-      };
-      step();
+      if (story && !story.once) {
+        pauseStory(!story.pausedAt);
+        return;
+      }
+      startStory(p);
     },
     flyTo: (p) => globe.focusPlace(p),
     closed: () => {
@@ -135,22 +195,32 @@ async function main() {
   };
   globe.setPlaces(PLACES, selectPlace);
 
-  // keep the globe's centre in the open area beside (desktop) or above (phone) an open panel
+  // Keep the globe's centre (and a locked place) in the open area between the panels.
+  const phone = () => window.matchMedia("(max-width: 720px)").matches;
   const recenter = () => {
-    const panel = [...document.querySelectorAll<HTMLElement>(".panel-card")].find((e) => !e.hidden);
-    if (!panel) return globe.setCenter(null);
-    const r = panel.getBoundingClientRect();
-    const W = window.innerWidth, H = window.innerHeight;
-    if (r.left > W * 0.4) {
-      globe.setCenter([r.left / 2, (H - $("bar").offsetHeight) / 2]);
-    } else {
-      const top = $("info").getBoundingClientRect().bottom;
-      globe.setCenter([W / 2, (top + r.top) / 2]);
+    const panels = [...document.querySelectorAll<HTMLElement>(".panel-card")].filter((e) => !e.hidden);
+    document.body.classList.toggle("has-strip", panels.some((e) => e.classList.contains("collapsed")));
+    const W = window.innerWidth;
+    let top = 0, bottom = $("bar").getBoundingClientRect().top, right = W;
+    if (phone()) {
+      top = $("info").getBoundingClientRect().bottom;
+      const tr = toast.getBoundingClientRect();
+      if (toast.classList.contains("show") && document.body.classList.contains("playing") && tr.top < window.innerHeight / 2) top = Math.max(top, tr.bottom);
     }
+    for (const p of panels) {
+      const r = p.getBoundingClientRect();
+      if (!p.classList.contains("collapsed") && r.left > W * 0.4) right = Math.min(right, r.left);
+      else bottom = Math.min(bottom, r.top);
+    }
+    globe.setCenter([right / 2, (top + Math.max(top + 40, bottom)) / 2]);
   };
   const mo = new MutationObserver(() => requestAnimationFrame(recenter));
-  document.querySelectorAll(".panel-card").forEach((e) => mo.observe(e, { attributes: true, attributeFilter: ["hidden"] }));
+  document.querySelectorAll(".panel-card").forEach((e) => mo.observe(e, { attributes: true, attributeFilter: ["hidden", "class"] }));
   window.addEventListener("resize", () => requestAnimationFrame(recenter));
+  new ResizeObserver(() => {
+    document.documentElement.style.setProperty("--info-h", `${$("info").getBoundingClientRect().bottom}px`);
+    requestAnimationFrame(recenter);
+  }).observe($("info"));
   // ------------------------------------------------------------------ life: fossil sites
   const legend = $("life-legend");
   let fossilMask: boolean[] = [];
@@ -252,13 +322,30 @@ async function main() {
   // ------------------------------------------------------------------ controls
   const playBtn = $<HTMLButtonElement>("play");
   const speedSel = $<HTMLSelectElement>("speed");
+  const refreshPlayButton = () => {
+    const on = playing || (story !== null && !story.pausedAt && !story.once);
+    playBtn.textContent = on ? "❚❚" : "▶";
+    playBtn.title = on ? "Pause (Space)" : "Play (Space)";
+    document.body.classList.toggle("playing", on);
+    requestAnimationFrame(recenter);
+  };
   const setPlaying = (p: boolean, until = 0) => {
     playing = p;
     stopAt = until;
-    playBtn.textContent = p ? "❚❚" : "▶";
-    if (p && t <= Math.max(until, timeline.end + timeline.span * 0.001)) setTime(timeline.start);
+    holdUntil = 0;
+    if (p) {
+      if (story) stopStory();
+      // panels shrink to a caption strip so the globe stays visible; "Show" brings them back
+      placeCard.collapse(true);
+      card.collapse(true);
+      if (t <= Math.max(until, timeline.end + timeline.span * 0.001)) setTime(timeline.start);
+    }
+    refreshPlayButton();
   };
-  playBtn.onclick = () => setPlaying(!playing);
+  playBtn.onclick = () => {
+    if (story && !story.once) pauseStory(!story.pausedAt);
+    else setPlaying(!playing);
+  };
 
   for (const p of PRESETS) {
     const b = document.createElement("button");
@@ -291,9 +378,10 @@ async function main() {
   opt("opt-rotate", "autoRotate");
 
   // panels above the bottom bar position themselves from its live height
-  new ResizeObserver(() =>
-    document.documentElement.style.setProperty("--bar-h", `${$("bar").offsetHeight}px`),
-  ).observe($("bar"));
+  new ResizeObserver(() => {
+    document.documentElement.style.setProperty("--bar-h", `${$("bar").offsetHeight}px`);
+    requestAnimationFrame(recenter);
+  }).observe($("bar"));
 
   if (window.matchMedia("(max-width: 720px)").matches) $<HTMLDetailsElement>("layers").open = false;
 
@@ -311,7 +399,7 @@ async function main() {
     if (ev.target instanceof HTMLInputElement || ev.target instanceof HTMLSelectElement) return;
     if (ev.code === "Space") {
       ev.preventDefault();
-      setPlaying(!playing);
+      playBtn.click();
     } else if (ev.code === "ArrowLeft" || ev.code === "ArrowRight") {
       const step = timeline.span / 200;
       setTime(t + (ev.code === "ArrowLeft" ? step : -step), true);
@@ -321,17 +409,63 @@ async function main() {
   // ------------------------------------------------------------------ toast
   const toast = $("toast");
   let toastTimer = 0;
-  function showHtmlToast(html: string, ms = 6000) {
+  function showHtmlToast(html: string, ms = 6000, interactive = false) {
     toast.innerHTML = html;
     toast.classList.add("show");
+    toast.classList.toggle("interactive", interactive);
     clearTimeout(toastTimer);
-    toastTimer = window.setTimeout(() => toast.classList.remove("show"), ms);
+    toastTimer = window.setTimeout(() => toast.classList.remove("show", "interactive"), ms);
   }
-  function showToast(e: EarthEvent) {
-    toast.innerHTML = `<span>${formatTime(e.t, false)}</span><b>${e.title}</b><p>${e.text}</p>`;
-    toast.classList.add("show");
+  const hideToast = () => {
     clearTimeout(toastTimer);
-    toastTimer = window.setTimeout(() => toast.classList.remove("show"), 6000);
+    toast.classList.remove("show", "interactive");
+  };
+  /** Paused at a key event while playing: show it with a countdown and a way to learn more. */
+  function showEventHold(e: EarthEvent) {
+    const unit = unitsAt(e.t).filter((u) => u.level === 2).at(-1);
+    showHtmlToast(
+      `<span>${formatTime(e.t, false)}</span><b>${e.title}</b><p>${e.text}</p>` +
+        `<div class="toast-actions"><button data-act="continue">Continue ▶</button>` +
+        `<a href="https://en.wikipedia.org/w/index.php?search=${encodeURIComponent(e.title)}" target="_blank" rel="noopener">Read more ↗</a>` +
+        (unit ? `<button data-act="unit" data-unit="${unit.name}" data-level="${unit.level}">About the ${unit.name}</button>` : "") +
+        `</div><div class="hold-bar"><i style="animation: hold ${HOLD_MS}ms linear forwards"></i></div>`,
+      HOLD_MS,
+      true,
+    );
+  }
+  new MutationObserver(() => requestAnimationFrame(recenter)).observe(toast, { attributes: true, attributeFilter: ["class"] });
+  toast.addEventListener("click", (ev) => {
+    const b = (ev.target as HTMLElement).closest<HTMLElement>("button");
+    if (!b) return;
+    switch (b.dataset.act) {
+      case "continue":
+        holdUntil = 0;
+        hideToast();
+        break;
+      case "unit": {
+        const u = UNITS.find((x) => x.name === b.dataset.unit && String(x.level) === b.dataset.level);
+        if (u) {
+          setPlaying(false);
+          hideToast();
+          openUnit(u);
+        }
+        break;
+      }
+      case "story-next":
+        if (story) story.holdEnd = 0;
+        hideToast();
+        break;
+      case "story-pause":
+        pauseStory(true);
+        hideToast();
+        break;
+      case "show-panel":
+        placeCard.collapse(false);
+        break;
+    }
+  });
+  function showToast(e: EarthEvent) {
+    showHtmlToast(`<span>${formatTime(e.t, false)}</span><b>${e.title}</b><p>${e.text}</p>`);
   }
 
   // ------------------------------------------------------------------ info panel
@@ -385,17 +519,24 @@ async function main() {
   const loop = (now: number) => {
     const dt = Math.min(0.1, (now - last) / 1000);
     last = now;
-    if (playing) {
+    if (playing && now >= holdUntil) {
       const prev = t;
       const rate = timeline.span / Number(speedSel.value);
       setTime(t - rate * dt, true);
-      const passed = EVENTS.filter((e) => e.t <= prev && e.t > t);
-      if (passed.length) showToast(passed[passed.length - 1]);
+      const passed = EVENTS.filter((e) => e.t < prev && e.t >= t);
+      if (passed.length && $<HTMLInputElement>("opt-pause-events").checked) {
+        // stop at the first event we crossed and hold there for a few seconds
+        const e = passed[0];
+        setTime(e.t, true);
+        holdUntil = now + HOLD_MS;
+        showEventHold(e);
+      } else if (passed.length) showToast(passed[passed.length - 1]);
       if (t <= stopAt) {
         setTime(stopAt);
         setPlaying(false);
       }
     }
+    stepStory(now);
     timeline.frame(now);
     globe.fossils?.setTime(t, timeline.span);
     updateLegendCounts(now);

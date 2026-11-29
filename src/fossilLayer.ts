@@ -28,7 +28,8 @@ void main(){
   vec3 p = qrot(texelFetch(uRot, ivec2(int(aSeries + 0.5), 0), 0), normalize(position));
   vec3 w = vec3(p.x, p.z, -p.y) * ${R};
   gl_Position = projectionMatrix * modelViewMatrix * vec4(w, 1.0);
-  float zoom = clamp(2.6 / max(uCamDist - 0.6, 0.15), 0.8, 3.0);
+  // a little bigger when zoomed in, but capped so close-ups are not covered in dots
+  float zoom = clamp(2.6 / max(uCamDist - 0.6, 0.15), 0.8, 1.5);
   gl_PointSize = (4.5 + 1.8 * log2(1.0 + aCount)) * uScale * zoom;
   vColor = uColor[g];
   vAlpha = a;
