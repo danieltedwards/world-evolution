@@ -2,7 +2,8 @@ import "./style.css";
 import { climateAt } from "./climate";
 import { loadEarth, loadTerrain, sampleRotations } from "./data";
 import { EVENTS, EarthEvent } from "./events";
-import { EARTH_AGE, SUPERCONTINENTS, formatTick, formatTime, unitsAt } from "./geotime";
+import { EARTH_AGE, SUPERCONTINENTS, UNITS, Unit, formatTick, formatTime, unitsAt } from "./geotime";
+import { PeriodCard } from "./periodCard";
 import { Globe } from "./globe";
 import { Timeline } from "./timeline";
 
@@ -40,6 +41,39 @@ async function main() {
       setTime(e.t);
       showToast(e);
     },
+    onUnit: (u) => card.open(u),
+  });
+
+  // ------------------------------------------------------------------ period cards
+  let stopAt = 0; // playback stops here (Ma); 0 = present
+  const card = new PeriodCard({
+    play: (u) => {
+      const pad = (u.start - u.end) * 0.03;
+      timeline.setView(u.start + pad, u.end - pad);
+      setTime(u.start);
+      setPlaying(true, u.end);
+    },
+    zoom: (u) => {
+      const pad = (u.start - u.end) * 0.04;
+      timeline.setView(u.start + pad, u.end - pad);
+      if (t > u.start || t < u.end) setTime(u.start);
+    },
+    goTo: (nt) => setTime(nt, true),
+    event: (e) => {
+      setTime(e.t, true);
+      showToast(e);
+    },
+    closed: () => timeline.select(null),
+  });
+  const openUnit = (u: Unit) => {
+    timeline.select(u);
+    card.open(u);
+  };
+  // the era chips in the info panel open their cards too
+  $("units").addEventListener("click", (ev) => {
+    const b = (ev.target as HTMLElement).closest<HTMLElement>("[data-unit]");
+    const u = b && UNITS.find((x) => x.name === b.dataset.unit && String(x.level) === b.dataset.level);
+    if (u) openUnit(u);
   });
 
   function setTime(nt: number, follow = false) {
@@ -50,10 +84,11 @@ async function main() {
   // ------------------------------------------------------------------ controls
   const playBtn = $<HTMLButtonElement>("play");
   const speedSel = $<HTMLSelectElement>("speed");
-  const setPlaying = (p: boolean) => {
+  const setPlaying = (p: boolean, until = 0) => {
     playing = p;
+    stopAt = until;
     playBtn.textContent = p ? "❚❚" : "▶";
-    if (p && t <= timeline.end + timeline.span * 0.001) setTime(timeline.start);
+    if (p && t <= Math.max(until, timeline.end + timeline.span * 0.001)) setTime(timeline.start);
   };
   playBtn.onclick = () => setPlaying(!playing);
 
@@ -82,6 +117,11 @@ async function main() {
   opt("opt-present", "showPresent");
   opt("opt-grid", "showGrid");
   opt("opt-rotate", "autoRotate");
+
+  // panels above the bottom bar position themselves from its live height
+  new ResizeObserver(() =>
+    document.documentElement.style.setProperty("--bar-h", `${$("bar").offsetHeight}px`),
+  ).observe($("bar"));
 
   if (window.matchMedia("(max-width: 720px)").matches) $<HTMLDetailsElement>("layers").open = false;
 
@@ -118,7 +158,7 @@ async function main() {
   function updateInfo() {
     $("time-big").textContent = formatTime(t);
     $("units").innerHTML = unitsAt(t)
-      .map((u) => `<span style="background:${u.color}">${u.name}</span>`)
+      .map((u) => `<button data-unit="${u.name}" data-level="${u.level}" style="background:${u.color}" title="About the ${u.name}">${u.name}</button>`)
       .join("");
     const sc = SUPERCONTINENTS.filter((s) => t <= s.start && t >= s.end);
     $("super").textContent = sc.map((s) => `Supercontinent: ${s.name}`).join(" · ");
@@ -171,7 +211,10 @@ async function main() {
       setTime(t - rate * dt, true);
       const passed = EVENTS.filter((e) => e.t <= prev && e.t > t);
       if (passed.length) showToast(passed[passed.length - 1]);
-      if (t <= 0) setPlaying(false);
+      if (t <= stopAt) {
+        setTime(stopAt);
+        setPlaying(false);
+      }
     }
     timeline.frame(now);
     const viewKey = `${timeline.start},${timeline.end}`;

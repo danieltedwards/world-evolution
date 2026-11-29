@@ -7,26 +7,42 @@ import { EARTH_AGE, UNITS, Unit, formatTick, formatTime } from "./geotime";
 //  - The strip underneath is a logarithmic overview of all 4.54 billion years.
 
 const MIN_SPAN = 1e-5; // Ma (10 years)
-const AXIS_H = 18;
-const EVENT_Y = 22;
-const EVENT_H = 24;
-const BAND_Y = EVENT_Y + EVENT_H + 4;
-const BAND_H = 17;
+// Layout (CSS px). Bands and event targets get taller on narrow (touch) screens.
+let AXIS_H = 18;
+let EVENT_Y = 22;
+let EVENT_H = 24;
+let BAND_Y = EVENT_Y + EVENT_H + 4;
+let BAND_H = 17;
 const BAND_GAP = 2;
-const MAIN_H = BAND_Y + 4 * (BAND_H + BAND_GAP) + 2;
-const OV_H = 24;
+let MAIN_H = BAND_Y + 4 * (BAND_H + BAND_GAP) + 2;
+let OV_H = 24;
+let HIT = 8; // px tolerance for tapping events / the playhead
+
+function setLayout(compact: boolean) {
+  AXIS_H = compact ? 20 : 18;
+  EVENT_Y = AXIS_H + 4;
+  EVENT_H = compact ? 28 : 24;
+  BAND_Y = EVENT_Y + EVENT_H + 4;
+  BAND_H = compact ? 24 : 17;
+  MAIN_H = BAND_Y + 4 * (BAND_H + BAND_GAP) + 2;
+  OV_H = compact ? 28 : 24;
+  HIT = compact ? 16 : 8;
+}
 const LOG_MIN = 1; // log10(10 years)
 const LOG_MAX = Math.log10(EARTH_AGE * 1e6);
 
 export interface TimelineCallbacks {
   onTime(t: number): void;
   onEvent(e: EarthEvent): void;
+  /** A geologic unit band was tapped. */
+  onUnit(u: Unit): void;
 }
 
 export class Timeline {
   start = EARTH_AGE; // older edge of the view (Ma)
   end = 0; // younger edge (Ma)
   t = 0;
+  selected: Unit | null = null;
   private main: HTMLCanvasElement;
   private ov: HTMLCanvasElement;
   private tip: HTMLDivElement;
@@ -34,7 +50,7 @@ export class Timeline {
   private w = 800;
   private tween: { s0: number; e0: number; s1: number; e1: number; t0: number; dur: number } | null = null;
   private pointers = new Map<number, { x: number; y: number }>();
-  private drag: { mode: "pending" | "pan" | "scrub" | "pinch"; x0: number; s0: number; e0: number; d0?: number } | null = null;
+  private drag: { mode: "pending" | "headPending" | "pan" | "scrub" | "pinch"; x0: number; s0: number; e0: number; d0?: number } | null = null;
 
   constructor(host: HTMLElement, private cb: TimelineCallbacks) {
     this.main = document.createElement("canvas");
@@ -69,6 +85,7 @@ export class Timeline {
   private resize() {
     const dpr = Math.min(window.devicePixelRatio || 1, 2);
     this.w = this.main.parentElement!.clientWidth;
+    setLayout(this.w < 720 || window.matchMedia("(pointer: coarse)").matches);
     for (const [c, h] of [[this.main, MAIN_H], [this.ov, OV_H]] as const) {
       c.width = Math.round(this.w * dpr);
       c.height = Math.round(h * dpr);
@@ -112,6 +129,11 @@ export class Timeline {
     this.dirty = true;
   }
 
+  select(u: Unit | null) {
+    this.selected = u;
+    this.dirty = true;
+  }
+
   get span() {
     return this.start - this.end;
   }
@@ -142,9 +164,12 @@ export class Timeline {
         this.drag = { mode: "pinch", x0: (a.x + b.x) / 2, s0: this.start, e0: this.end, d0: Math.abs(a.x - b.x) };
         return;
       }
-      const nearHead = Math.abs(x - this.x(this.t)) < 10 || ev.offsetY < AXIS_H;
-      this.drag = { mode: nearHead ? "scrub" : "pending", x0: x, s0: this.start, e0: this.end };
-      if (nearHead) this.cb.onTime(this.tAt(x));
+      // The axis strip scrubs straight away. Near the playhead, a drag scrubs but a
+      // tap still selects whatever is under the finger.
+      const onAxis = ev.offsetY < AXIS_H;
+      const nearHead = Math.abs(x - this.x(this.t)) < Math.max(10, HIT);
+      this.drag = { mode: onAxis ? "scrub" : nearHead ? "headPending" : "pending", x0: x, s0: this.start, e0: this.end };
+      if (onAxis) this.cb.onTime(this.tAt(x));
     });
 
     m.addEventListener("pointermove", (ev) => {
@@ -165,6 +190,11 @@ export class Timeline {
       } else if (d.mode === "scrub") {
         this.cb.onTime(Math.min(Math.max(this.tAt(x), this.end), this.start));
       } else {
+        if (d.mode === "headPending" && Math.abs(x - d.x0) > 3) {
+          d.mode = "scrub";
+          this.cb.onTime(Math.min(Math.max(this.tAt(x), this.end), this.start));
+          return;
+        }
         if (d.mode === "pending" && Math.abs(x - d.x0) > 4) d.mode = "pan";
         if (d.mode === "pan") {
           const dt = ((x - d.x0) / this.w) * (d.s0 - d.e0);
@@ -178,11 +208,16 @@ export class Timeline {
       this.pointers.delete(ev.pointerId);
       if (this.pointers.size > 0) return;
       this.drag = null;
-      if (d?.mode === "pending") {
+      if (d?.mode === "pending" || d?.mode === "headPending") {
         const x = this.localX(ev);
         const e = this.eventAt(x, ev.offsetY);
+        const u = e ? null : this.unitAt(x, ev.offsetY);
         if (e) this.cb.onEvent(e);
-        else this.cb.onTime(this.tAt(x));
+        else if (u) {
+          this.selected = u;
+          this.dirty = true;
+          this.cb.onUnit(u);
+        } else this.cb.onTime(this.tAt(x));
       }
     };
     m.addEventListener("pointerup", up);
@@ -233,7 +268,7 @@ export class Timeline {
 
   private eventAt(x: number, y: number): EarthEvent | null {
     if (y < EVENT_Y - 2 || y > EVENT_Y + EVENT_H) return null;
-    let best: EarthEvent | null = null, bd = 8;
+    let best: EarthEvent | null = null, bd = HIT;
     for (const e of EVENTS) {
       const d = Math.abs(this.x(e.t) - x);
       if (d < bd) { bd = d; best = e; }
@@ -246,7 +281,7 @@ export class Timeline {
     const u = e ? null : this.unitAt(x, y);
     let html = "";
     if (e) html = `<b>${e.title}</b><span>${formatTime(e.t, false)}</span><p>${e.text}</p><em>Click to jump here</em>`;
-    else if (u) html = `<b>${u.name}</b><span>${formatTick(u.start)} – ${formatTick(u.end)}</span><em>Double-click to zoom in</em>`;
+    else if (u) html = `<b>${u.name}</b><span>${formatTick(u.start)} – ${formatTick(u.end)}</span><em>Click for details</em>`;
     if (!html) {
       this.tip.style.display = "none";
       this.main.style.cursor = Math.abs(x - this.x(this.t)) < 10 ? "ew-resize" : "grab";
@@ -292,7 +327,7 @@ export class Timeline {
     const raw = this.span / target;
     const p = Math.pow(10, Math.floor(Math.log10(raw)));
     const step = [1, 2, 5, 10].map((m) => m * p).find((s) => s >= raw)!;
-    g.font = "11px system-ui, sans-serif";
+    g.font = `${HIT > 8 ? 12 : 11}px system-ui, sans-serif`;
     g.textBaseline = "middle";
     g.fillStyle = "rgba(200,215,235,0.75)";
     g.strokeStyle = "rgba(200,215,235,0.12)";
@@ -339,7 +374,7 @@ export class Timeline {
       const x = this.x(e.t);
       g.fillStyle = KIND_COLORS[e.kind];
       g.beginPath();
-      g.arc(x, EVENT_Y + 6, 4, 0, Math.PI * 2);
+      g.arc(x, EVENT_Y + 6, HIT > 8 ? 5 : 4, 0, Math.PI * 2);
       g.fill();
       const tw = g.measureText(e.title).width;
       if (x - tw / 2 > lastLabelEnd + 6 && x + tw / 2 < w && x - tw / 2 > 0) {
@@ -347,6 +382,16 @@ export class Timeline {
         g.fillText(e.title, x - tw / 2, EVENT_Y + 18);
         lastLabelEnd = x + tw / 2;
       }
+    }
+
+    // selected unit
+    const sel = this.selected;
+    if (sel && sel.end <= this.start && sel.start >= this.end) {
+      const y = BAND_Y + sel.level * (BAND_H + BAND_GAP);
+      const x0 = Math.max(0, this.x(sel.start)), x1 = Math.min(w, this.x(sel.end));
+      g.strokeStyle = "#ffffff";
+      g.lineWidth = 2;
+      g.strokeRect(x0 + 1, y + 1, Math.max(2, x1 - x0 - 2), BAND_H - 2);
     }
 
     // playhead
