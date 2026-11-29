@@ -50,7 +50,7 @@ def get(url: str, tries: int = 6) -> bytes:
             with urllib.request.urlopen(req, timeout=90) as r:
                 return r.read()
         except Exception as e:  # rate limits and flaky networks: back off and retry
-            if k == tries - 1:
+            if getattr(e, "code", None) == 404 or k == tries - 1:
                 raise
             print(f"    retry ({e})")
             time.sleep(20 * (k + 1))
@@ -103,7 +103,11 @@ def build_photos() -> None:
             if key in credits and (IMG / f"{key}.jpg").exists():
                 continue
             print(f"  photo {key} <- {ph['wiki']}")
-            summ = json.loads(get("https://en.wikipedia.org/api/rest_v1/page/summary/" + ph["wiki"]))
+            try:
+                summ = json.loads(get("https://en.wikipedia.org/api/rest_v1/page/summary/" + ph["wiki"]))
+            except Exception as e:
+                print(f"    could not read the article ({e}); skipped")
+                continue
             src = (summ.get("originalimage") or summ.get("thumbnail") or {}).get("source", "")
             m = re.search(r"/commons/(?:thumb/)?[0-9a-f]/[0-9a-f]{2}/([^/?]+)", src)
             if not m:
