@@ -104,6 +104,8 @@ interface Tile {
   radius: number; // bounding radius
   map: THREE.Texture | null;
   elev: THREE.DataTexture | null;
+  heights?: Float32Array; // decoded metres (for the camera's ground lookup)
+  hsize?: number;
   mapState: 0 | 1 | 2 | 3; // none, loading, ready, failed
   elevState: 0 | 1 | 2 | 3;
   mesh: THREE.Mesh | null;
@@ -226,10 +228,14 @@ export class DetailTiles {
             g.drawImage(img, 0, 0);
             const px = g.getImageData(0, 0, c.width, c.height).data;
             const out = new Uint16Array(c.width * c.height);
+            const hs = new Float32Array(c.width * c.height);
             for (let i = 0; i < out.length; i++) {
               const m = px[i * 4] * 256 + px[i * 4 + 1] + px[i * 4 + 2] / 256 - 32768;
               out[i] = THREE.DataUtils.toHalfFloat(m);
+              hs[i] = m;
             }
+            t.heights = hs;
+            t.hsize = c.width;
             const tex = new THREE.DataTexture(out, c.width, c.height, THREE.RedFormat, THREE.HalfFloatType);
             tex.flipY = true;
             tex.minFilter = tex.magFilter = THREE.LinearFilter;
@@ -322,6 +328,32 @@ export class DetailTiles {
 
   private ready(t: Tile) {
     return t.mapState === 2;
+  }
+
+  /** Radius of the drawn ground (globe units) under a world-space direction, if detail is showing. */
+  groundRadius(dir: THREE.Vector3): number {
+    if (!this.group.visible) return 0;
+    const lat = (Math.asin(Math.max(-1, Math.min(1, dir.y))) * 180) / Math.PI;
+    const lon = (Math.atan2(-dir.z, dir.x) * 180) / Math.PI;
+    const latR = (Math.max(-85, Math.min(85, lat)) * Math.PI) / 180;
+    for (let z = MAX_Z_ELEV; z >= 1; z--) {
+      const n = 2 ** z;
+      const fx = ((lon + 180) / 360) * n;
+      const fy = ((1 - Math.log(Math.tan(latR) + 1 / Math.cos(latR)) / Math.PI) / 2) * n;
+      const t = this.tiles.get(`${z}/${Math.floor(fx)}/${Math.floor(fy)}`);
+      if (!t?.heights || !t.hsize) continue;
+      const sz = t.hsize;
+      // the highest point nearby, so the camera never dips into a slope
+      const cx = Math.floor((fx % 1) * sz), cy = Math.floor((fy % 1) * sz);
+      let h = -1e9;
+      for (let dy = -2; dy <= 2; dy++)
+        for (let dx = -2; dx <= 2; dx++) {
+          const xx = Math.min(sz - 1, Math.max(0, cx + dx)), yy = Math.min(sz - 1, Math.max(0, cy + dy));
+          h = Math.max(h, t.heights[yy * sz + xx]);
+        }
+      return BASE_R + (Math.max(h, 0) * this.exaggeration) / EARTH_M;
+    }
+    return BASE_R + (9000 * this.exaggeration) / EARTH_M; // unknown: assume a high mountain
   }
 
   /** Choose and show tiles for this camera; call once per frame. */

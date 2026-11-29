@@ -345,7 +345,6 @@ export class Globe {
     this.controls.enableDamping = true;
     this.controls.dampingFactor = 0.08;
     this.controls.enablePan = false;
-    this.controls.minDistance = 1.02;
     this.controls.maxDistance = 9;
     this.controls.autoRotateSpeed = 0.4;
     // Google-Earth-style dragging: the point you grab stays under your finger at every zoom,
@@ -394,7 +393,7 @@ export class Globe {
           q = new THREE.Quaternion().setFromUnitVectors(hit, grab);
         } else {
           // finger off the globe: rotate by screen motion, scaled by height above the surface
-          const k = (2 / el.clientHeight) * Math.max(0.05, this.camera.position.length() - 1) * 1.1;
+          const k = (2 / el.clientHeight) * Math.max(0.0005, this.camera.position.length() - this.groundUnder()) * 1.1;
           const dx = ev.clientX - lastXY[0], dy = ev.clientY - lastXY[1];
           const up = new THREE.Vector3(0, 1, 0).applyQuaternion(this.camera.quaternion);
           const right = new THREE.Vector3(1, 0, 0).applyQuaternion(this.camera.quaternion);
@@ -421,7 +420,7 @@ export class Globe {
             const axis = new THREE.Vector3().crossVectors(a.dir, b.dir);
             const ang = Math.atan2(axis.length(), a.dir.dot(b.dir));
             if (axis.lengthSq() > 1e-12) {
-              const h = Math.max(0.01, this.camera.position.length() - 1);
+              const h = Math.max(0.0002, this.camera.position.length() - this.groundUnder());
               const w = Math.min(ang / span, 2.5 * h);
               this.spin = axis.normalize().multiplyScalar(w);
             }
@@ -636,7 +635,18 @@ export class Globe {
     }
     const g = new THREE.BufferGeometry();
     g.setAttribute("position", new THREE.BufferAttribute(pos, 3));
-    this.scene.add(new THREE.Points(g, new THREE.PointsMaterial({ color: 0x8899bb, size: 1.2, sizeAttenuation: false })));
+    this.stars = new THREE.Points(g, new THREE.PointsMaterial({ color: 0x8899bb, size: 1.2, sizeAttenuation: false, depthWrite: false }));
+    this.stars.renderOrder = -10;
+    this.stars.frustumCulled = false;
+    this.scene.add(this.stars);
+  }
+  private stars!: THREE.Points;
+
+  /** Radius (globe units) of the visible ground under the camera. */
+  private groundUnder(): number {
+    const dir = this.camera.position.clone().normalize();
+    const detail = this.detail?.opacity > 0.5 ? this.detail.groundRadius(dir) : 0;
+    return Math.max(R_LAND, detail);
   }
 
   private makeGrid(): THREE.Group {
@@ -744,7 +754,7 @@ export class Globe {
     this.camera.updateMatrixWorld();
     const ray = new THREE.Raycaster();
     ray.setFromCamera(ndc, this.camera);
-    const hit = ray.ray.intersectSphere(new THREE.Sphere(new THREE.Vector3(), 1), new THREE.Vector3());
+    const hit = ray.ray.intersectSphere(new THREE.Sphere(new THREE.Vector3(), this.groundUnder()), new THREE.Vector3());
     return hit ? hit.normalize() : null;
   }
 
@@ -812,14 +822,12 @@ export class Globe {
   focusPlace(p: Place | null, keepDistance = false) {
     if (!p) {
       this.focus = null;
-      this.controls.minDistance = 1.02;
       return;
     }
     const a = this.data.manifest.places?.find((x) => x.id === p.id);
     if (!a) return;
     const dist = keepDistance ? this.camera.position.length() : 1.0 + p.tileDeg * 0.022;
     this.focus = { id: p.id, series: a.series, xyz: latLonToXyz(p.lat, p.lon), fly: true, dist };
-    this.controls.minDistance = 1.004;
   }
 
   get focused() {
@@ -941,14 +949,30 @@ export class Globe {
       this.terrainFade = Math.min(1, this.terrainFade + dt / 1.2);
       this.updateTerrain(this.lastT, this.lastClimate);
     }
-    // Zoom steps scale with the camera's height above the surface.
+    // Zoom down to ~1 km above the actual ground (mountains included), never into it.
+    const groundR = this.groundUnder();
+    const minR = groundR + 0.00016;
+    this.controls.minDistance = minR;
+    if (this.camera.position.length() < minR) this.camera.position.setLength(minR);
     const dist = this.camera.position.length();
-    const h = dist - 1;
+    const h = Math.max(1e-5, dist - groundR);
     // each zoom step changes the height above the ground by a similar fraction
     // OrbitControls scales the distance from the Earth's centre; to make a pinch change the
     // height above the ground by the same ratio as the fingers, the exponent must be ~h/dist
-    this.controls.zoomSpeed = Math.min(1, Math.max(0.03, (1.1 * h) / dist));
+    this.controls.zoomSpeed = Math.min(1, Math.max(0.005, (1.1 * h) / dist));
     this.controls.update();
+    if (this.camera.position.length() < minR) this.camera.position.setLength(minR);
+    // Near/far planes follow the altitude: up close the near plane must be tiny or the ground
+    // gets clipped (you'd see inside the globe); the far plane only needs to reach the horizon.
+    const d2 = this.camera.position.length();
+    const alt = Math.max(1e-5, d2 - groundR);
+    const horizon = Math.sqrt(Math.max(0, d2 * d2 - 1)) + 1.2;
+    this.camera.near = Math.min(0.01, Math.max(3e-6, alt * 0.25));
+    this.camera.far = Math.min(200, horizon + 0.5);
+    this.camera.updateProjectionMatrix();
+    // stars ride with the camera, inside the far plane
+    this.stars.position.copy(this.camera.position);
+    this.stars.scale.setScalar((this.camera.far * 0.9) / 100);
 
     // Sun comes from over the viewer's upper-left shoulder so the visible side is always lit.
     this.sunDir.set(-0.55, 0.55, 0.9).normalize().applyQuaternion(this.camera.quaternion);
