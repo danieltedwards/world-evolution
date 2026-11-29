@@ -225,7 +225,7 @@ export class Globe {
     this.controls.enableDamping = true;
     this.controls.dampingFactor = 0.08;
     this.controls.enablePan = false;
-    this.controls.minDistance = 1.12;
+    this.controls.minDistance = 1.06;
     this.controls.maxDistance = 9;
     this.controls.autoRotateSpeed = 0.4;
     // dragging the globe (not wheel-zooming) hands the camera back to the user
@@ -513,10 +513,14 @@ export class Globe {
       this.camera.position.copy(cur.multiplyScalar(d));
     }
     this.controls.autoRotate = this.opts.autoRotate && !this.opts.follow;
-    // Rotate the zoom/drag speed down as we get close to the surface.
+    // Scale drag and zoom by the camera's height above the surface, so the ground
+    // stays under your finger when zoomed in (OrbitControls rotates by a fixed
+    // angle per pixel, which sweeps across continents when you're close).
     const dist = this.camera.position.length();
-    this.controls.rotateSpeed = Math.min(1, (dist - 1) * 0.6);
-    this.controls.zoomSpeed = 0.9;
+    const h = dist - 1;
+    this.controls.rotateSpeed = Math.min(1, 0.12 * h * (1 + 0.5 * h * h));
+    // each zoom step changes the height above the ground by a similar fraction
+    this.controls.zoomSpeed = Math.min(2, Math.max(0.15, (2.5 * h) / dist));
     this.controls.update();
 
     // Sun comes from over the viewer's upper-left shoulder so the visible side is always lit.
