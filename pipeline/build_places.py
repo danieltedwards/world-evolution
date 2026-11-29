@@ -54,7 +54,7 @@ def get(url: str, tries: int = 6) -> bytes:
             if getattr(e, "code", None) == 404 or k == tries - 1:
                 raise
             print(f"    retry ({e})")
-            time.sleep(60 * (k + 1))
+            time.sleep(20 * (k + 1))
     raise RuntimeError("unreachable")
 
 
@@ -134,7 +134,19 @@ def build_photos() -> None:
             if not FREE.match(lic):
                 print(f"    licence '{lic}' not free; skipped")
                 continue
-            img = Image.open(io.BytesIO(get(info["thumburl"]))).convert("RGB")
+            # Try standard thumbnail sizes, largest first: a size Wikimedia hasn't rendered yet
+            # is throttled hard, so fall back to smaller (usually cached) ones.
+            img = None
+            for w in (1280, 960, 500):
+                url = re.sub(r"/\d+px-", f"/{w}px-", info["thumburl"])
+                try:
+                    img = Image.open(io.BytesIO(get(url, tries=2))).convert("RGB")
+                    break
+                except Exception as e:
+                    print(f"    {w}px unavailable ({str(e)[:40]})")
+            if img is None:
+                print("    no thumbnail available right now; skipped")
+                continue
             if img.width > 1280:
                 img = img.resize((1280, round(img.height * 1280 / img.width)), Image.LANCZOS)
             img.save(IMG / f"{key}.jpg", quality=82, optimize=True, progressive=True)
