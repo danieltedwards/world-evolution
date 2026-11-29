@@ -56,7 +56,7 @@
     "lat": 19.433, "lon": -99.133, "tileDeg": 3,
     "photos": [
       { "key": "mx-teotihuacan", "wiki": "Teotihuacan", "caption": "Teotihuacan, the Avenue of the Dead and Pyramid of the Sun" },
-      { "key": "mx-tenochtitlan", "wiki": "Tenochtitlan", "caption": "Tenochtitlan, the Aztec island capital" },
+      { "key": "mx-tenochtitlan", "wiki": "Tenochtitlan", "caption": "Tenochtitlan, the Aztec island capital (a modern digital reconstruction)" },
       { "key": "mx-chicxulub", "wiki": "Chicxulub_crater", "caption": "The Chicxulub crater, Yucatán" }
     ]
   }
