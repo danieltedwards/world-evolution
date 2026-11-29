@@ -18,6 +18,7 @@ export interface Manifest {
   numSeries: number;
   numFeatures: number;
   cities: City[];
+  places?: { id: string; plateId: number; series: number; crustAge: number }[];
   blocks: Record<string, [number, number]>;
 }
 
@@ -126,4 +127,52 @@ export function rotate(q: ArrayLike<number>, o: number, v: [number, number, numb
 export function latLonToXyz(lat: number, lon: number): [number, number, number] {
   const la = (lat * Math.PI) / 180, lo = (lon * Math.PI) / 180;
   return [Math.cos(la) * Math.cos(lo), Math.cos(la) * Math.sin(lo), Math.sin(la)];
+}
+
+export interface Terrain {
+  ages: number[];
+  pw: number;
+  ph: number;
+  dw: number;
+  dh: number;
+  paleo: Uint8Array<ArrayBuffer>; // ages.length layers of pw x ph
+  present: Uint8Array<ArrayBuffer>; // dw x dh
+}
+
+/** Plate-fixed terrain from pipeline/build_terrain.py (gzip-compressed). */
+export async function loadTerrain(): Promise<Terrain> {
+  const base = import.meta.env.BASE_URL + "data/";
+  const meta = await fetch(base + "terrain.json").then((r) => r.json());
+  const res = await fetch(base + (import.meta.env.VITE_TERRAIN_BIN || "terrain.bin"));
+  if (!res.ok || !res.body) throw new Error(`terrain: ${res.status}`);
+  let bytes: Uint8Array<ArrayBuffer> = new Uint8Array(await res.arrayBuffer());
+  // the file is gzip; some servers decode it for us, so check the gzip magic number
+  if (bytes[0] === 0x1f && bytes[1] === 0x8b) {
+    const stream = new Blob([bytes]).stream().pipeThrough(new DecompressionStream("gzip"));
+    bytes = new Uint8Array(await new Response(stream).arrayBuffer());
+  }
+  const { width: pw, height: ph } = meta.paleo;
+  const { width: dw, height: dh } = meta.present;
+  const n = meta.ages.length * pw * ph;
+  return {
+    ages: meta.ages, pw, ph, dw, dh,
+    paleo: bytes.subarray(0, n),
+    present: bytes.subarray(n, n + dw * dh),
+  };
+}
+
+export interface Tiles {
+  size: number;
+  boxes: { id: string; lat0: number; lon0: number; lat1: number; lon1: number }[];
+  data: Uint8Array<ArrayBuffer>;
+}
+
+/** High-resolution present-day terrain tiles around featured places. */
+export async function loadTiles(): Promise<Tiles> {
+  const base = import.meta.env.BASE_URL + "data/";
+  const meta = await fetch(base + "tiles.json").then((r) => r.json());
+  const res = await fetch(base + (import.meta.env.VITE_TILES_BIN || "tiles.bin"));
+  const buf: ArrayBuffer = await res.arrayBuffer();
+  const data = new Uint8Array(buf);
+  return { size: meta.size, boxes: meta.tiles, data };
 }

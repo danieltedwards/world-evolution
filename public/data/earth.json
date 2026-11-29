@@ -248,6 +248,44 @@
    "series": 49
   }
  ],
+ "places": [
+  {
+   "id": "agra",
+   "plateId": 50101,
+   "crustAge": 3300.0,
+   "series": 299
+  },
+  {
+   "id": "giza",
+   "plateId": 715,
+   "crustAge": 500.0,
+   "series": 160
+  },
+  {
+   "id": "rome",
+   "plateId": 307,
+   "crustAge": 319.0,
+   "series": 52
+  },
+  {
+   "id": "grand-canyon",
+   "plateId": 10103,
+   "crustAge": 1750.0,
+   "series": 262
+  },
+  {
+   "id": "everest",
+   "plateId": 501,
+   "crustAge": 600.0,
+   "series": 86
+  },
+  {
+   "id": "mexico-city",
+   "plateId": 215,
+   "crustAge": 250.0,
+   "series": 30
+  }
+ ],
  "blocks": {
   "rotations": [
    0,

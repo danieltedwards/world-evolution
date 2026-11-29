@@ -1,0 +1,161 @@
+import { formatTime } from "./geotime";
+import { Chapter, Place, landmarkState } from "./places";
+
+export interface PhotoCredit {
+  file: string;
+  artist: string;
+  license: string;
+  licenseUrl: string;
+  source: string;
+  width: number;
+  height: number;
+}
+
+export interface PlaceActions {
+  chapter(p: Place, c: Chapter): void;
+  playStory(p: Place): void;
+  flyTo(p: Place): void;
+  closed(): void;
+}
+
+const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]!);
+
+function yearLabel(y: number) {
+  return y < 0 ? `${-y} BC` : `${y}`;
+}
+
+export class PlaceCard {
+  private el: HTMLElement;
+  place: Place | null = null;
+  private active = -1;
+  private photoKey = "";
+  storyPlaying = false;
+
+  constructor(private actions: PlaceActions, private credits: Record<string, PhotoCredit>, private imgBase: string) {
+    this.el = document.createElement("aside");
+    this.el.className = "panel-card place-card";
+    this.el.hidden = true;
+    document.body.appendChild(this.el);
+    this.el.addEventListener("click", (ev) => this.onClick(ev));
+    window.addEventListener("keydown", (ev) => {
+      if (ev.key === "Escape" && !this.el.hidden) this.close();
+    });
+  }
+
+  get isOpen() {
+    return !this.el.hidden;
+  }
+
+  open(p: Place, t: number) {
+    this.place = p;
+    this.active = -1;
+    this.photoKey = "";
+    this.el.style.setProperty("--unit", "#ffd36b");
+    this.el.innerHTML = `
+      <div class="card-head">
+        <nav class="card-crumbs"><span>Places</span></nav>
+        <button class="card-close" data-act="close" aria-label="Close">✕</button>
+      </div>
+      <h2><span class="card-swatch"></span>${esc(p.name)} <small>${esc(p.subtitle)}</small></h2>
+      <figure class="place-photo" hidden><img alt="" loading="lazy" /><figcaption></figcaption></figure>
+      <div class="card-actions">
+        <button data-act="story">▶ Play the story</button>
+        <button data-act="fly">Fly there</button>
+      </div>
+      <h3>Story</h3>
+      <ol class="chapters">${p.chapters
+        .map((c, i) => `<li><button data-ch="${i}"><span class="ch-date">${formatTime(c.t, false)}</span><b>${esc(c.title)}</b><span class="ch-text">${esc(c.text)}</span></button></li>`)
+        .join("")}</ol>
+      ${p.landmarks.length ? `<h3>Landmarks</h3><ul class="landmark-list"></ul>` : ""}`;
+    this.el.hidden = false;
+    this.el.scrollTop = 0;
+    this.update(t, true);
+  }
+
+  setStoryPlaying(on: boolean) {
+    this.storyPlaying = on;
+    const b = this.el.querySelector<HTMLButtonElement>('[data-act="story"]');
+    if (b) b.textContent = on ? "❚❚ Pause the story" : "▶ Play the story";
+  }
+
+  /** Highlight the chapter we're in, show its photo, and update landmark states. */
+  update(t: number, force = false) {
+    const p = this.place;
+    if (!p || this.el.hidden) return;
+    let idx = -1;
+    p.chapters.forEach((c, i) => {
+      if (c.t >= t - 1e-9) idx = i;
+    });
+    if (idx !== this.active || force) {
+      this.active = idx;
+      this.el.querySelectorAll(".chapters li").forEach((li, i) => li.classList.toggle("now", i === idx));
+      // photo: the active chapter's, else the place's first
+      let key = "";
+      for (let i = idx; i >= 0 && !key; i--) key = p.chapters[i].photo && this.credits[p.chapters[i].photo!] ? p.chapters[i].photo! : "";
+      if (!key) key = p.photos.find((ph) => this.credits[ph.key])?.key ?? "";
+      this.showPhoto(key);
+    }
+    const list = this.el.querySelector(".landmark-list");
+    if (list) {
+      list.innerHTML = p.landmarks
+        .map((l) => {
+          const st = landmarkState(l, t);
+          const label =
+            st === "none" ? `Not yet built (begun ${yearLabel(l.start)})`
+            : st === "building" ? `Under construction (${yearLabel(l.start)}–${yearLabel(l.end)})`
+            : st === "gone" ? `Destroyed ${yearLabel(l.gone!)}`
+            : `Completed ${yearLabel(l.end)}`;
+          return `<li data-state="${st}"><b>${esc(l.name)}</b><span>${label}</span></li>`;
+        })
+        .join("");
+    }
+  }
+
+  private showPhoto(key: string) {
+    if (key === this.photoKey) return;
+    this.photoKey = key;
+    const fig = this.el.querySelector<HTMLElement>(".place-photo");
+    if (!fig) return;
+    const cr = this.credits[key];
+    if (!cr) {
+      fig.hidden = true;
+      return;
+    }
+    const caption = this.place?.photos.find((ph) => ph.key === key)?.caption ?? "";
+    const img = fig.querySelector("img")!;
+    img.src = `${this.imgBase}${key}.jpg`;
+    img.alt = caption;
+    img.width = cr.width;
+    img.height = cr.height;
+    fig.querySelector("figcaption")!.innerHTML =
+      `${esc(caption)} <span class="credit">Photo: ${esc(cr.artist.slice(0, 80))}, <a href="${esc(cr.licenseUrl || cr.source)}" target="_blank" rel="noopener">${esc(cr.license)}</a>, via <a href="${esc(cr.source)}" target="_blank" rel="noopener">Wikimedia Commons</a></span>`;
+    fig.hidden = false;
+  }
+
+  /** Scroll the active chapter into view (used while the story plays). */
+  reveal(i: number) {
+    this.el.querySelectorAll(".chapters li")[i]?.scrollIntoView({ block: "nearest", behavior: "smooth" });
+  }
+
+  close() {
+    if (this.el.hidden) return;
+    this.el.hidden = true;
+    this.place = null;
+    this.actions.closed();
+  }
+
+  private onClick(ev: MouseEvent) {
+    const b = (ev.target as HTMLElement).closest("button");
+    const p = this.place;
+    if (!b || !p) return;
+    if (b.dataset.ch) {
+      this.actions.chapter(p, p.chapters[Number(b.dataset.ch)]);
+      return;
+    }
+    switch (b.dataset.act) {
+      case "close": this.close(); break;
+      case "story": this.actions.playStory(p); break;
+      case "fly": this.actions.flyTo(p); break;
+    }
+  }
+}

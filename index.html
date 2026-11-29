@@ -41,6 +41,7 @@
     </details>
 
     <div id="toast"></div>
+    <div id="places-menu" hidden role="menu"></div>
 
     <footer id="bar">
       <div id="controls">
@@ -52,10 +53,11 @@
           <option value="5">Very fast</option>
         </select>
         <span id="rate"></span>
+        <button id="places-btn" aria-haspopup="true" aria-expanded="false">Places ▾</button>
         <div id="presets"></div>
       </div>
       <div id="timeline"></div>
-      <div id="hint">Scroll on the timeline to zoom in time · drag to pan · click to jump · double-click a period to zoom to it. Drag the globe to spin, scroll to zoom.</div>
+      <div id="hint">Scroll on the timeline to zoom in time · drag to pan · tap a period or an era chip for details and a play-through. Drag the globe to spin, scroll to zoom.</div>
     </footer>
 
     <dialog id="about">
@@ -68,7 +70,8 @@
       <h3>What's real and what's stylised</h3>
       <ul>
         <li><b>Continent positions (0–1.8 billion years ago)</b>: Cao et al. (2024) full-plate model. Older positions depend on paleomagnetism, which can't pin down longitude, so treat deep-time east–west positions as approximate.</li>
-        <li><b>Coastline shapes</b> are today's coastlines and continental shelves carried back in time. Real ancient shorelines differed as sea level rose and fell. Mountain ranges and inland seas aren't modelled yet.</li>
+        <li><b>Terrain, ancient coastlines and seas (0–540 million years ago)</b> come from the PALEOMAP PaleoDEMs (Scotese &amp; Wright 2018), 109 snapshots that blend smoothly as you scrub. They were made with a slightly different plate model, so edges can disagree a little. Near the present, today's terrain is shown and sea level follows the ice-age record (about 120 m lower at the Last Glacial Maximum).</li>
+        <li><b>Before 540 million years ago</b> there's no terrain data, so continents show today's coastline shapes carried back in time.</li>
         <li><b>Before 1.8 billion years ago</b> is a hypothesis: only crust known to be that old is shown, parked in its 1.8 Ga position (hatched and grey).</li>
         <li><b>Ice</b>: the last 5.3 million years follow the LR04 benthic δ¹⁸O record of global ice volume. Earlier glaciations (Snowball Earth, the Late Paleozoic Ice Age, etc.) use approximate dates.</li>
         <li><b>Land colour</b> is stylised by paleolatitude (tropics, deserts, temperate, polar). It stays barren rock until land plants spread, ~470–360 million years ago.</li>

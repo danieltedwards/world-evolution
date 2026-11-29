@@ -298,8 +298,18 @@ def main() -> None:
         age = ISLAND_AGES.get(name, 5000.0 if math.isinf(age) else float(age))
         cities.append({"name": name, "lat": lat, "lon": lon, "plateId": pid, "crustAge": age})
 
+    # featured places (src/places.json) ride their plates the same way
+    places = []
+    for pl in json.loads((ROOT / "src" / "places.json").read_text()):
+        pt = pygplates.PointOnSphere(pl["lat"], pl["lon"])
+        part = partitioner.partition_point(pt)
+        pid = part.get_feature().get_reconstruction_plate_id() if part else 0
+        crust = crust_partitioner.partition_point(pt)
+        age = crust.get_feature().get_valid_time()[0] if crust else 5000.0
+        places.append({"id": pl["id"], "plateId": pid, "crustAge": 5000.0 if math.isinf(age) else float(age)})
+
     # rotations, deduplicated per identical series
-    plate_ids = sorted({f[0] for f in features} | {c["plateId"] for c in cities})
+    plate_ids = sorted({f[0] for f in features} | {c["plateId"] for c in cities} | {p["plateId"] for p in places})
     times = np.arange(0, MAX_TIME + 1, TIME_STEP, dtype=np.float64)
     print(f"Sampling rotations for {len(plate_ids)} plates x {len(times)} times")
     series_blobs: list[bytes] = []
@@ -352,7 +362,7 @@ def main() -> None:
             fh.write(data)
             pos += len(data)
 
-    for c in cities:
+    for c in cities + places:
         c["series"] = plate_series[c["plateId"]]
     manifest = {
         "model": "Cao et al. (2024) 1.8 Ga full-plate model",
@@ -365,6 +375,7 @@ def main() -> None:
         "numSeries": len(series_blobs),
         "numFeatures": len(features),
         "cities": cities,
+        "places": places,
         "blocks": offsets,
     }
     (OUT / "earth.json").write_text(json.dumps(manifest, indent=1))

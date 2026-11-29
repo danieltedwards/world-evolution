@@ -1,0 +1,63 @@
+[
+  {
+    "id": "agra",
+    "name": "Agra",
+    "subtitle": "Uttar Pradesh, India",
+    "lat": 27.175, "lon": 78.042, "tileDeg": 4,
+    "photos": [
+      { "key": "agra-taj", "wiki": "Taj_Mahal", "caption": "The Taj Mahal" },
+      { "key": "agra-fort", "wiki": "Agra_Fort", "caption": "Agra Fort" }
+    ]
+  },
+  {
+    "id": "giza",
+    "name": "Giza",
+    "subtitle": "Cairo, Egypt",
+    "lat": 29.976, "lon": 31.133, "tileDeg": 4,
+    "photos": [
+      { "key": "giza-pyramid", "wiki": "Great_Pyramid_of_Giza", "caption": "The Great Pyramid of Giza" },
+      { "key": "giza-nummulites", "wiki": "Nummulite", "caption": "Nummulite fossils, the coin-shaped shells in Giza's limestone" }
+    ]
+  },
+  {
+    "id": "rome",
+    "name": "Rome",
+    "subtitle": "Lazio, Italy",
+    "lat": 41.893, "lon": 12.483, "tileDeg": 3,
+    "photos": [
+      { "key": "rome-colosseum", "wiki": "Colosseum", "caption": "The Colosseum" },
+      { "key": "rome-pantheon", "wiki": "Pantheon,_Rome", "caption": "The Pantheon" }
+    ]
+  },
+  {
+    "id": "grand-canyon",
+    "name": "Grand Canyon",
+    "subtitle": "Arizona, United States",
+    "lat": 36.10, "lon": -112.11, "tileDeg": 2.5,
+    "photos": [
+      { "key": "gc-canyon", "wiki": "Grand_Canyon", "caption": "The Grand Canyon" },
+      { "key": "gc-vishnu", "wiki": "Vishnu_Basement_Rocks", "caption": "Vishnu Basement Rocks at the canyon floor" }
+    ]
+  },
+  {
+    "id": "everest",
+    "name": "Mount Everest",
+    "subtitle": "Nepal and Tibet (China)",
+    "lat": 27.988, "lon": 86.925, "tileDeg": 3,
+    "photos": [
+      { "key": "everest-peak", "wiki": "Mount_Everest", "caption": "Mount Everest" },
+      { "key": "everest-qomolangma", "wiki": "Trilobite", "caption": "A trilobite, typical of the Ordovician seas whose limestone now caps Everest" }
+    ]
+  },
+  {
+    "id": "mexico-city",
+    "name": "Mexico City",
+    "subtitle": "Valley of Mexico",
+    "lat": 19.433, "lon": -99.133, "tileDeg": 3,
+    "photos": [
+      { "key": "mx-teotihuacan", "wiki": "Teotihuacan", "caption": "Teotihuacan, the Avenue of the Dead and Pyramid of the Sun" },
+      { "key": "mx-tenochtitlan", "wiki": "Tenochtitlan", "caption": "Tenochtitlan, the Aztec island capital (a modern digital reconstruction)" },
+      { "key": "mx-chicxulub", "wiki": "Chicxulub_crater", "caption": "The Chicxulub crater, Yucatán" }
+    ]
+  }
+]

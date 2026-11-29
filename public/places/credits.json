@@ -1,0 +1,119 @@
+{
+ "agra-taj": {
+  "file": "Taj_Mahal_(Edited).jpeg",
+  "artist": "Yann; edited by Jim Carter",
+  "license": "CC BY-SA 4.0",
+  "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0",
+  "source": "https://commons.wikimedia.org/wiki/File:Taj_Mahal_(Edited).jpeg",
+  "width": 800,
+  "height": 526
+ },
+ "agra-fort": {
+  "file": "Agra_Fort_2.jpg",
+  "artist": "Argha1812",
+  "license": "CC BY-SA 3.0",
+  "licenseUrl": "https://creativecommons.org/licenses/by-sa/3.0",
+  "source": "https://commons.wikimedia.org/wiki/File:Agra_Fort_2.jpg",
+  "width": 800,
+  "height": 533
+ },
+ "giza-pyramid": {
+  "file": "Great_Pyramid_of_Giza_-_Pyramid_of_Khufu.jpg",
+  "artist": "Douwe C. van der Zee",
+  "license": "CC BY-SA 4.0",
+  "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0",
+  "source": "https://commons.wikimedia.org/wiki/File:Great_Pyramid_of_Giza_-_Pyramid_of_Khufu.jpg",
+  "width": 800,
+  "height": 450
+ },
+ "giza-nummulites": {
+  "file": "Nummulitids.jpg",
+  "artist": "Wilson44691",
+  "license": "Public domain",
+  "licenseUrl": "",
+  "source": "https://commons.wikimedia.org/wiki/File:Nummulitids.jpg",
+  "width": 800,
+  "height": 551
+ },
+ "rome-colosseum": {
+  "file": "Colosseo_2020.jpg",
+  "artist": "FeaturedPics",
+  "license": "CC BY-SA 4.0",
+  "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0",
+  "source": "https://commons.wikimedia.org/wiki/File:Colosseo_2020.jpg",
+  "width": 800,
+  "height": 561
+ },
+ "rome-pantheon": {
+  "file": "Pantheon_(Rome)_-_Right_side_and_front.jpg",
+  "artist": "NikonZ7II",
+  "license": "CC BY-SA 4.0",
+  "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0",
+  "source": "https://commons.wikimedia.org/wiki/File:Pantheon_(Rome)_-_Right_side_and_front.jpg",
+  "width": 800,
+  "height": 644
+ },
+ "gc-canyon": {
+  "file": "Canyon_River_Tree_(165872763).jpeg",
+  "artist": "Lennart Sikkema",
+  "license": "CC BY 3.0",
+  "licenseUrl": "https://creativecommons.org/licenses/by/3.0",
+  "source": "https://commons.wikimedia.org/wiki/File:Canyon_River_Tree_(165872763).jpeg",
+  "width": 800,
+  "height": 513
+ },
+ "gc-vishnu": {
+  "file": "Vishnu_Basement_rocks.JPG",
+  "artist": "National Park Service",
+  "license": "Public domain",
+  "licenseUrl": "",
+  "source": "https://commons.wikimedia.org/wiki/File:Vishnu_Basement_rocks.JPG",
+  "width": 640,
+  "height": 475
+ },
+ "everest-peak": {
+  "file": "Mt._Everest_from_Gokyo_Ri_November_5,_2012.jpg",
+  "artist": "Rdevany",
+  "license": "CC BY-SA 3.0",
+  "licenseUrl": "https://creativecommons.org/licenses/by-sa/3.0",
+  "source": "https://commons.wikimedia.org/wiki/File:Mt._Everest_from_Gokyo_Ri_November_5,_2012.jpg",
+  "width": 800,
+  "height": 533
+ },
+ "everest-qomolangma": {
+  "file": "Trilobita_Diversity.png",
+  "artist": "PaleoNeolitic (montage creator)",
+  "license": "CC BY 4.0",
+  "licenseUrl": "https://creativecommons.org/licenses/by/4.0",
+  "source": "https://commons.wikimedia.org/wiki/File:Trilobita_Diversity.png",
+  "width": 800,
+  "height": 477
+ },
+ "mx-teotihuacan": {
+  "file": "ZA77_Teotihuacán_edo_de_mex_Herberto_de_la_rosa.jpg",
+  "artist": "Hdlrosa",
+  "license": "CC BY-SA 4.0",
+  "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0",
+  "source": "https://commons.wikimedia.org/wiki/File:ZA77_Teotihuac%C3%A1n_edo_de_mex_Herberto_de_la_rosa.jpg",
+  "width": 800,
+  "height": 532
+ },
+ "mx-tenochtitlan": {
+  "file": "Vista_completa_de_Tenochtitlán.jpg",
+  "artist": "thomas kole",
+  "license": "CC BY 4.0",
+  "licenseUrl": "https://creativecommons.org/licenses/by/4.0",
+  "source": "https://commons.wikimedia.org/wiki/File:Vista_completa_de_Tenochtitl%C3%A1n.jpg",
+  "width": 800,
+  "height": 400
+ },
+ "mx-chicxulub": {
+  "file": "Yucatan_chix_crater.jpg",
+  "artist": "NASA/JPL-Caltech, modified b",
+  "license": "Public domain",
+  "licenseUrl": "",
+  "source": "https://commons.wikimedia.org/wiki/File:Yucatan_chix_crater.jpg",
+  "width": 715,
+  "height": 799
+ }
+}

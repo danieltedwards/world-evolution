@@ -1,7 +1,8 @@
 import * as THREE from "three";
 import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
 import type { Climate } from "./climate";
-import { EarthData, latLonToXyz, rotate } from "./data";
+import { EarthData, Terrain, Tiles, latLonToXyz, rotate } from "./data";
+import { Landmark, Place, landmarkState } from "./places";
 
 // Data vectors are geocentric (x: 0°E, y: 90°E, z: north pole).
 // three.js is Y-up, so we map (x, y, z) -> (x, z, -y).
@@ -53,11 +54,52 @@ const LAND_FRAGMENT = /* glsl */ `
 precision highp float;
 uniform vec3 uSun;
 uniform float uIceN, uIceS, uVeg, uHypo, uArchean, uLava;
+uniform highp sampler2DArray uPaleo;
+uniform sampler2D uPresentTex;
+uniform float uLayerA, uLayerB, uLayerMix, uTerrain, uPresentW, uSeaLevel;
+// high-resolution present-day tiles around featured places: (lat0, lon0, lat1, lon1)
+uniform highp sampler2DArray uTiles;
+uniform vec4 uTileBox[8];
+uniform int uTileCount;
 in vec3 vPresent;
 in vec3 vPaleo;
 flat in float vKind;
 out vec4 outColor;
 ${NOISE}
+const float PI = 3.14159265;
+// terrain is stored as v = 128 + sign(e) * 127 * sqrt(|e| / 6000 m)
+float decodeE(float v){ float d = v * 255.0 - 128.0; return sign(d) * (d * d) / (127.0 * 127.0) * 6000.0; }
+float decodeT(float v){ float d = v * 255.0 - 128.0; return sign(d) * (d * d) / (127.0 * 127.0) * 9000.0; }
+// weight (0..1) of the place tile covering uv, its index, and its local uv
+float tileAt(vec2 uv, out int idx, out vec2 tuv){
+  float lat = (0.5 - uv.y) * 180.0, lon = (uv.x - 0.5) * 360.0;
+  for (int i = 0; i < 8; i++) {
+    if (i >= uTileCount) break;
+    vec4 b = uTileBox[i];
+    vec2 q = vec2((lon - b.y) / (b.w - b.y), (b.z - lat) / (b.z - b.x));
+    if (q.x > 0.0 && q.x < 1.0 && q.y > 0.0 && q.y < 1.0) {
+      idx = i; tuv = q;
+      return smoothstep(0.0, 0.12, min(min(q.x, 1.0 - q.x), min(q.y, 1.0 - q.y)));
+    }
+  }
+  return 0.0;
+}
+float elevAt(vec2 uv){
+  float e = mix(decodeE(texture(uPaleo, vec3(uv, uLayerA)).r), decodeE(texture(uPaleo, vec3(uv, uLayerB)).r), uLayerMix);
+  if (uPresentW > 0.0) {
+    e = mix(e, decodeE(texture(uPresentTex, uv).r), uPresentW);
+    int ti; vec2 tuv;
+    float tw = tileAt(uv, ti, tuv) * uPresentW;
+    if (tw > 0.0) e = mix(e, decodeT(texture(uTiles, vec3(tuv, float(ti))).r), tw);
+  }
+  return e;
+}
+vec3 waterColor(float depth, float nz){
+  vec3 c = mix(vec3(0.22, 0.58, 0.68), vec3(0.09, 0.33, 0.52), smoothstep(0.0, 300.0, depth));
+  c = mix(c, vec3(0.03, 0.15, 0.32), smoothstep(300.0, 3000.0, depth));
+  c *= 0.95 + 0.1 * nz;
+  return mix(c, mix(vec3(0.20, 0.42, 0.33), vec3(0.06, 0.22, 0.18), smoothstep(0.0, 1500.0, depth)), uArchean);
+}
 void main(){
   vec3 n = normalize(vec3(vPaleo.x, vPaleo.z, -vPaleo.y));
   float lat = degrees(asin(clamp(normalize(vPaleo).z, -1.0, 1.0)));
@@ -90,6 +132,50 @@ void main(){
     c *= 0.9 + 0.2 * nz2;
     c = mix(c, vec3(0.95, 0.97, 1.0), ice);
   }
+  // Real terrain (PaleoDEMs, 0-540 Ma; present-day DEM near today)
+  if (uTerrain > 0.001) {
+    vec3 p = normalize(vPresent);
+    vec2 uv = vec2(atan(p.y, p.x) / (2.0 * PI) + 0.5, 0.5 - asin(clamp(p.z, -1.0, 1.0)) / PI);
+    float e = elevAt(uv);
+    float h = e - uSeaLevel + (nz2 - 0.5) * 20.0;
+    // relief shading from the elevation gradient (lit from the north-west)
+    float du = mix(1.0 / 720.0, 1.0 / 2048.0, uPresentW);
+    int ti0; vec2 tuv0;
+    float tw0 = tileAt(uv, ti0, tuv0) * uPresentW;
+    if (tw0 > 0.0) du = mix(du, (uTileBox[ti0].w - uTileBox[ti0].y) / 360.0 / 256.0, tw0);
+    float coslat = max(0.08, sqrt(1.0 - p.z * p.z));
+    float ex = elevAt(uv + vec2(du, 0.0)) - elevAt(uv - vec2(du, 0.0));
+    float ey = elevAt(uv - vec2(0.0, 2.0 * du)) - elevAt(uv + vec2(0.0, 2.0 * du));
+    float metersPerDu = du * 2.0 * PI * 6.371e6;
+    vec3 N = normalize(vec3(-ex / (2.0 * metersPerDu * coslat), -ey / (4.0 * metersPerDu), 1.0 / 14.0));
+    vec3 L = normalize(vec3(-1.0, 1.0, 1.1));
+    float shade = clamp(dot(N, L) / L.z, 0.35, 1.6);
+
+    // land: climate colour from paleolatitude, then rock and snow with height
+    vec3 tropical = vec3(0.16, 0.36, 0.14);
+    vec3 arid = vec3(0.76, 0.63, 0.40);
+    vec3 temperate = vec3(0.30, 0.46, 0.22);
+    vec3 boreal = vec3(0.27, 0.36, 0.26);
+    vec3 tundra = vec3(0.55, 0.54, 0.46);
+    float aj = a + (nz - 0.5) * 10.0;
+    vec3 veg = mix(tropical, arid, smoothstep(12.0, 22.0, aj));
+    veg = mix(veg, temperate, smoothstep(30.0, 40.0, aj));
+    veg = mix(veg, boreal, smoothstep(50.0, 58.0, aj));
+    veg = mix(veg, tundra, smoothstep(63.0, 70.0, aj));
+    vec3 barren = mix(vec3(0.46, 0.37, 0.30), vec3(0.64, 0.52, 0.41), nz);
+    vec3 land = mix(barren, veg * (0.85 + 0.3 * nz2), uVeg);
+    land = mix(land, vec3(0.47, 0.41, 0.36), smoothstep(1000.0, 2800.0, h) * 0.85);
+    float snowLine = mix(4800.0, 900.0, smoothstep(25.0, 70.0, a));
+    land = mix(land, vec3(0.94, 0.95, 0.97), smoothstep(snowLine, snowLine + 700.0, h));
+    land = mix(land, vec3(0.95, 0.97, 1.0), ice);
+    land *= shade;
+
+    vec3 water = waterColor(-h, nz);
+    water = mix(water, vec3(0.84, 0.90, 0.96), ice);
+    float w = max(fwidth(h), 1.0);
+    vec3 terr = mix(water, land, smoothstep(-w, w, h));
+    c = mix(c, terr, uTerrain);
+  }
   // Beyond the plate model: show crust as a desaturated, hatched "best guess"
   float g = dot(c, vec3(0.3, 0.59, 0.11));
   c = mix(c, vec3(g) * vec3(0.95, 0.85, 1.15), uHypo * 0.75);
@@ -107,6 +193,7 @@ precision highp float;
 uniform float uGhost;
 uniform float uOpacity;
 uniform float uHypo;
+uniform float uTerrain, uPresentW, uCamDist;
 in vec3 vPresent;
 in vec3 vPaleo;
 flat in float vKind;
@@ -115,6 +202,11 @@ void main(){
   if (uGhost > 0.5) { outColor = vec4(1.0, 0.82, 0.3, 0.75 * uOpacity); return; }
   vec4 c = vKind > 0.5 ? vec4(1.0, 1.0, 1.0, 0.45) : vec4(0.6, 0.85, 1.0, 0.16);
   c.a *= uOpacity * (1.0 - 0.5 * uHypo);
+  // today's coastlines don't apply once real ancient shorelines are shown
+  c.a *= 1.0 - uTerrain * (1.0 - uPresentW) * 0.9;
+  if (vKind < 0.5) c.a *= 1.0 - uTerrain;
+  // up close the terrain's own shoreline is sharper than these outlines
+  c.a *= mix(1.0, smoothstep(1.06, 1.3, uCamDist), uTerrain);
   outColor = c;
 }
 `;
@@ -179,6 +271,18 @@ void main(){
 }
 `;
 
+function placeholderArray() {
+  const t = new THREE.DataArrayTexture(new Uint8Array([128]), 1, 1, 1);
+  t.format = THREE.RedFormat;
+  t.needsUpdate = true;
+  return t;
+}
+function placeholder2D() {
+  const t = new THREE.DataTexture(new Uint8Array([128]), 1, 1, THREE.RedFormat);
+  t.needsUpdate = true;
+  return t;
+}
+
 export interface GlobeOptions {
   follow: boolean;
   showCities: boolean;
@@ -204,6 +308,12 @@ export class Globe {
   private cityVisible: boolean[] = [];
   private labelLayer: HTMLDivElement;
   private sunDir = new THREE.Vector3();
+  private camDist = { value: 3.6 };
+  private placeLayer!: HTMLDivElement;
+  private pins: { el: HTMLButtonElement; series: number; xyz: [number, number, number]; crustAge: number }[] = [];
+  private landmarks: { el: HTMLDivElement; series: number; xyz: [number, number, number]; lm: Landmark }[] = [];
+  private focus: { series: number; xyz: [number, number, number]; fly: boolean; dist: number } | null = null;
+  private curT = 0;
   private featCentroid: Float32Array; // per land feature: present-day centroid xyz * area
   private followTarget = new THREE.Vector3();
   private lastFrame = 0;
@@ -225,7 +335,7 @@ export class Globe {
     this.controls.enableDamping = true;
     this.controls.dampingFactor = 0.08;
     this.controls.enablePan = false;
-    this.controls.minDistance = 1.06;
+    this.controls.minDistance = 1.02;
     this.controls.maxDistance = 9;
     this.controls.autoRotateSpeed = 0.4;
     // dragging the globe (not wheel-zooming) hands the camera back to the user
@@ -255,6 +365,17 @@ export class Globe {
       uHypo: { value: 0 },
       uArchean: { value: 0 },
       uLava: { value: 0 },
+      uPaleo: { value: placeholderArray() },
+      uPresentTex: { value: placeholder2D() },
+      uLayerA: { value: 0 },
+      uLayerB: { value: 0 },
+      uLayerMix: { value: 0 },
+      uTerrain: { value: 0 },
+      uPresentW: { value: 0 },
+      uSeaLevel: { value: 0 },
+      uTiles: { value: placeholderArray() },
+      uTileBox: { value: Array.from({ length: 8 }, () => new THREE.Vector4()) },
+      uTileCount: { value: 0 },
     };
 
     this.addStars();
@@ -314,6 +435,7 @@ export class Globe {
           uRadius: { value: radius },
           uGhost: { value: ghost },
           uOpacity: { value: 1 },
+          uCamDist: this.camDist,
         },
         transparent: true,
         depthWrite: false,
@@ -447,10 +569,20 @@ export class Globe {
     return group;
   }
 
+  private center: [number, number] | null = null;
+
+  /** Draw the globe's centre at this screen point (e.g. beside an open panel); null = middle. */
+  setCenter(c: [number, number] | null) {
+    this.center = c;
+    this.resize();
+  }
+
   private resize() {
     const w = this.container.clientWidth, h = this.container.clientHeight;
     this.renderer.setSize(w, h);
     this.camera.aspect = w / h;
+    if (this.center) this.camera.setViewOffset(w, h, w / 2 - this.center[0], h / 2 - this.center[1], w, h);
+    else this.camera.clearViewOffset();
     this.camera.updateProjectionMatrix();
   }
 
@@ -460,7 +592,103 @@ export class Globe {
     this.camera.position.copy(toThree(latLonToXyz(lat, lon)).multiplyScalar(d));
   }
 
+  private terrain: Terrain | null = null;
+  private lastT = 0;
+  private lastClimate: Climate | null = null;
+  private terrainFade = 0;
+
+  setTerrain(tr: Terrain) {
+    const pal = new THREE.DataArrayTexture(tr.paleo, tr.pw, tr.ph, tr.ages.length);
+    pal.format = THREE.RedFormat;
+    pal.minFilter = pal.magFilter = THREE.LinearFilter;
+    pal.wrapS = THREE.RepeatWrapping;
+    pal.needsUpdate = true;
+    const pre = new THREE.DataTexture(tr.present, tr.dw, tr.dh, THREE.RedFormat);
+    pre.minFilter = pre.magFilter = THREE.LinearFilter;
+    pre.wrapS = THREE.RepeatWrapping;
+    pre.needsUpdate = true;
+    this.plateUniforms.uPaleo.value = pal;
+    this.plateUniforms.uPresentTex.value = pre;
+    this.terrain = tr;
+  }
+
+  setTiles(tl: Tiles) {
+    const tex = new THREE.DataArrayTexture(tl.data, tl.size, tl.size, tl.boxes.length);
+    tex.format = THREE.RedFormat;
+    tex.minFilter = tex.magFilter = THREE.LinearFilter;
+    tex.needsUpdate = true;
+    const u = this.plateUniforms;
+    u.uTiles.value = tex;
+    tl.boxes.slice(0, 8).forEach((b, i) => (u.uTileBox.value as THREE.Vector4[])[i].set(b.lat0, b.lon0, b.lat1, b.lon1));
+    u.uTileCount.value = Math.min(8, tl.boxes.length);
+  }
+
+  /** Pins for featured places, and landmark labels that appear when they were built. */
+  setPlaces(places: Place[], onSelect: (p: Place) => void) {
+    this.placeLayer = document.createElement("div");
+    this.placeLayer.className = "place-layer";
+    this.container.appendChild(this.placeLayer);
+    for (const p of places) {
+      const a = this.data.manifest.places?.find((x) => x.id === p.id);
+      if (!a) continue;
+      const el = document.createElement("button");
+      el.className = "place-pin";
+      el.innerHTML = `<span class="pin-dot"></span><span class="pin-label">${p.name}</span>`;
+      el.title = `${p.name}: see its story`;
+      el.addEventListener("click", (ev) => {
+        ev.stopPropagation();
+        onSelect(p);
+      });
+      this.placeLayer.appendChild(el);
+      this.pins.push({ el, series: a.series, xyz: latLonToXyz(p.lat, p.lon), crustAge: a.crustAge });
+      for (const lm of p.landmarks) {
+        const le = document.createElement("div");
+        le.className = "landmark";
+        this.placeLayer.appendChild(le);
+        this.landmarks.push({ el: le, series: a.series, xyz: latLonToXyz(lm.lat, lm.lon), lm });
+      }
+    }
+  }
+
+  /** Fly to a place and keep it centred as its plate moves; null releases the camera. */
+  focusPlace(p: Place | null) {
+    if (!p) {
+      this.focus = null;
+      this.controls.minDistance = 1.02;
+      return;
+    }
+    const a = this.data.manifest.places?.find((x) => x.id === p.id);
+    if (!a) return;
+    this.focus = { series: a.series, xyz: latLonToXyz(p.lat, p.lon), fly: true, dist: 1.0 + p.tileDeg * 0.022 };
+    this.controls.minDistance = 1.004;
+  }
+
+  get focused() {
+    return this.focus !== null;
+  }
+
+  private updateTerrain(t: number, cl: Climate) {
+    const u = this.plateUniforms;
+    const tr = this.terrain;
+    if (!tr) return;
+    const ages = tr.ages;
+    let i = 0;
+    while (i < ages.length - 2 && ages[i + 1] < t) i++;
+    const a = Math.min(1, Math.max(0, (t - ages[i]) / (ages[i + 1] - ages[i])));
+    u.uLayerA.value = i;
+    u.uLayerB.value = i + 1;
+    u.uLayerMix.value = a;
+    const last = ages[ages.length - 1];
+    // fade the terrain in after loading, and out beyond the oldest snapshot
+    u.uTerrain.value = this.terrainFade * Math.min(1, Math.max(0, 1 - (t - last) / 60));
+    u.uPresentW.value = Math.min(1, Math.max(0, 1 - (t - 1) / 2));
+    u.uSeaLevel.value = cl.seaLevel;
+  }
+
   setState(t: number, rotations: Float32Array, cl: Climate) {
+    this.lastT = t;
+    this.lastClimate = cl;
+    this.updateTerrain(t, cl);
     this.rotData.set(rotations);
     this.rotTex.needsUpdate = true;
     const u = this.plateUniforms;
@@ -489,6 +717,12 @@ export class Globe {
     });
     pos.needsUpdate = true;
     this.updateFollowTarget(t, rotations);
+    this.curT = t;
+    for (const m of this.landmarks) {
+      const st = landmarkState(m.lm, t);
+      m.el.dataset.state = st;
+      m.el.textContent = st === "building" ? `${m.lm.name} (under construction)` : st === "gone" ? `${m.lm.name} (ruins)` : m.lm.name;
+    }
   }
 
   /** Present-day position of the globe point under a screen coordinate, if any. */
@@ -502,9 +736,22 @@ export class Globe {
   }
 
   render(clock: number) {
-    const dt = Math.min(0.1, clock - this.lastFrame);
+    // real elapsed time (capped at 0.5 s) so camera moves keep pace even on slow devices
+    const dt = Math.min(0.5, Math.max(0, clock - this.lastFrame));
     this.lastFrame = clock;
-    if (this.opts.follow && this.followTarget.lengthSq() > 0) {
+    if (this.focus) {
+      // keep the place centred as its plate moves; on first selection also fly down
+      const f = this.focus;
+      const target = toThree(rotate(this.rotData, f.series * 4, f.xyz)).normalize();
+      let d = this.camera.position.length();
+      const cur = this.camera.position.clone().normalize();
+      cur.lerp(target, 1 - Math.exp(-dt * (f.fly ? 2.2 : 6))).normalize();
+      if (f.fly) {
+        d += (f.dist - d) * (1 - Math.exp(-dt * 1.8));
+        if (Math.abs(d - f.dist) < 0.003 && cur.dot(target) > 0.9999) f.fly = false;
+      }
+      this.camera.position.copy(cur.multiplyScalar(d));
+    } else if (this.opts.follow && this.followTarget.lengthSq() > 0) {
       // ease the camera toward the centre of the continents
       const d = this.camera.position.length();
       const cur = this.camera.position.clone().normalize();
@@ -512,7 +759,11 @@ export class Globe {
       cur.lerp(this.followTarget, k).normalize();
       this.camera.position.copy(cur.multiplyScalar(d));
     }
-    this.controls.autoRotate = this.opts.autoRotate && !this.opts.follow;
+    this.controls.autoRotate = this.opts.autoRotate && !this.opts.follow && !this.focus;
+    if (this.terrain && this.terrainFade < 1 && this.lastClimate) {
+      this.terrainFade = Math.min(1, this.terrainFade + dt / 1.2);
+      this.updateTerrain(this.lastT, this.lastClimate);
+    }
     // Scale drag and zoom by the camera's height above the surface, so the ground
     // stays under your finger when zoomed in (OrbitControls rotates by a fixed
     // angle per pixel, which sweeps across continents when you're close).
@@ -530,8 +781,55 @@ export class Globe {
     this.ghost.visible = this.opts.showPresent;
     this.grid.visible = this.opts.showGrid;
     this.cityPoints.visible = this.opts.showCities;
+    this.camDist.value = this.camera.position.length();
     this.renderer.render(this.scene, this.camera);
     this.updateLabels();
+    this.updatePlaceLabels();
+  }
+
+  private screen(v: THREE.Vector3): [number, number] | null {
+    // visible if the point is on the camera's side of the horizon
+    if (v.dot(this.camera.position) <= v.lengthSq() * 1.0005) return null;
+    const p = v.clone().project(this.camera);
+    if (p.z > 1) return null;
+    return [((p.x + 1) / 2) * this.container.clientWidth, ((1 - p.y) / 2) * this.container.clientHeight];
+  }
+
+  private updatePlaceLabels() {
+    if (!this.placeLayer) return;
+    const R = R_LINES + 0.003;
+    for (const pin of this.pins) {
+      const s = this.curT <= pin.crustAge ? this.screen(toThree(rotate(this.rotData, pin.series * 4, pin.xyz)).multiplyScalar(R)) : null;
+      pin.el.hidden = !s;
+      if (s) pin.el.style.transform = `translate(${s[0]}px, ${s[1]}px)`;
+    }
+    const close = this.camDist.value < 1.25;
+    const placed: [number, number, number, number][] = this.pins
+      .filter((p) => !p.el.hidden)
+      .map((p) => {
+        const m = /translate\(([-\d.]+)px, ([-\d.]+)px\)/.exec(p.el.style.transform);
+        return m ? [+m[1] - 10, +m[2] - 10, +m[1] + 110, +m[2] + 10] : [0, 0, 0, 0];
+      });
+    const items: { m: Globe["landmarks"][number]; s: [number, number] }[] = [];
+    for (const m of this.landmarks) {
+      const st = m.el.dataset.state;
+      const s = close && st !== "none" ? this.screen(toThree(rotate(this.rotData, m.series * 4, m.xyz)).multiplyScalar(R)) : null;
+      m.el.hidden = !s;
+      if (s) items.push({ m, s });
+    }
+    // stack labels that would overlap (landmarks in one city are often a few km apart)
+    items.sort((a, b) => a.s[1] - b.s[1]);
+    for (const { m, s } of items) {
+      const w = (m.el.textContent?.length ?? 10) * 6.6 + 16;
+      let y = s[1];
+      for (let k = 0; k < 8; k++) {
+        const hit = placed.some(([x0, y0, x1, y1]) => s[0] < x1 && s[0] + w > x0 && y - 8 < y1 && y + 8 > y0);
+        if (!hit) break;
+        y += 17;
+      }
+      placed.push([s[0], y - 8, s[0] + w, y + 8]);
+      m.el.style.transform = `translate(${s[0]}px, ${y}px)`;
+    }
   }
 
   private updateLabels() {
