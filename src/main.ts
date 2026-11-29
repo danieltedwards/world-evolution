@@ -1,6 +1,6 @@
 import "./style.css";
 import { climateAt } from "./climate";
-import { loadEarth, sampleRotations } from "./data";
+import { loadEarth, loadTerrain, sampleRotations } from "./data";
 import { EVENTS, EarthEvent } from "./events";
 import { EARTH_AGE, SUPERCONTINENTS, formatTick, formatTime, unitsAt } from "./geotime";
 import { Globe } from "./globe";
@@ -24,6 +24,10 @@ async function main() {
   const m = data.manifest;
   const globe = new Globe($("globe"), data);
   const rotations = new Float32Array(m.numSeries * 4);
+  // terrain streams in after the globe is up, then fades in
+  loadTerrain()
+    .then((tr) => globe.setTerrain(tr))
+    .catch((err) => console.warn("Terrain unavailable:", err));
 
   let t = 250;
   let playing = false;
@@ -85,6 +89,7 @@ async function main() {
   $("about-btn").onclick = () => about.showModal();
   $("credits").innerHTML = `
     <li><b>Plate model</b>: ${m.citation}. Distributed by <a href="https://www.earthbyte.org" target="_blank" rel="noopener">EarthByte</a> / <a href="https://www.gplates.org" target="_blank" rel="noopener">GPlates</a>.</li>
+    <li><b>Terrain &amp; ancient coastlines</b>: Scotese, C. R. &amp; Wright, N. (2018). PALEOMAP Paleodigital Elevation Models (PaleoDEMS) for the Phanerozoic. <a href="https://doi.org/10.5281/zenodo.5460860" target="_blank" rel="noopener">doi:10.5281/zenodo.5460860</a> (CC BY 4.0).</li>
     <li><b>Ice volume</b>: Lisiecki, L. E. &amp; Raymo, M. E. (2005). A Pliocene–Pleistocene stack of 57 globally distributed benthic δ¹⁸O records. Paleoceanography 20, PA1003.</li>
     <li><b>Geologic time scale</b>: International Commission on Stratigraphy, International Chronostratigraphic Chart v2023/09.</li>`;
 

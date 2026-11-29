@@ -43,6 +43,7 @@ python -m venv .venv && . .venv/bin/activate
 pip install -r pipeline/requirements.txt
 python pipeline/build_plates.py    # plate model -> public/data/earth.{json,bin}
 python pipeline/build_climate.py   # LR04 ice record -> public/data/lr04.json
+python pipeline/build_terrain.py   # PaleoDEMs re-projected onto the plates -> public/data/terrain.{json,bin}
 ```
 
 `build_plates.py` downloads the model from the GPlates model repository, triangulates
@@ -73,6 +74,8 @@ src/climate.ts     ice / vegetation / early-Earth look by time
   Hasterok, D., Müller, R.D. (2024). *Earth's tectonic and plate boundary evolution over
   1.8 billion years.* Geoscience Frontiers 15, 101922. Data:
   https://doi.org/10.5281/zenodo.11536686 (CC BY 4.0), distributed via EarthByte / GPlates.
+- **Terrain & ancient coastlines**: Scotese, C.R. & Wright, N. (2018). *PALEOMAP Paleodigital
+  Elevation Models (PaleoDEMS) for the Phanerozoic.* https://doi.org/10.5281/zenodo.5460860 (CC BY 4.0)
 - **Ice volume**: Lisiecki, L. E. & Raymo, M. E. (2005). *A Pliocene–Pleistocene stack of
   57 globally distributed benthic δ18O records.* Paleoceanography 20, PA1003.
 - **Geologic time scale**: International Commission on Stratigraphy, International
@@ -81,7 +84,9 @@ src/climate.ts     ice / vegetation / early-Earth look by time
 ## Roadmap
 
 1. ✅ **Moving continents** — plates, deep-time timeline, ice, early Earth
-2. **Life** — fossil occurrences from the Paleobiology Database, mass extinctions, the age of dinosaurs
-3. **Ice ages & early humans** — sea level and land bridges, human migration out of Africa
-4. **Civilisation** — borders, cities, population and landmarks (Wikidata) over the last 10,000 years
-5. **Polish** — guided tours, clickable landmarks, more detail when zoomed in
+2. ✅ **Real geography** — ancient terrain, coastlines and seas (0–540 Ma), ice-age sea level
+3. **Timeline cards & Places** — tap a period for details; zoom into major places through time
+4. **Life** — fossil occurrences from the Paleobiology Database, mass extinctions, the age of dinosaurs
+5. **Ice ages & early humans** — sea level and land bridges, human migration out of Africa
+6. **Civilisation** — borders, cities, population and landmarks (Wikidata) over the last 10,000 years
+7. **Polish** — guided tours, clickable landmarks, more detail when zoomed in

@@ -1,7 +1,7 @@
 import * as THREE from "three";
 import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
 import type { Climate } from "./climate";
-import { EarthData, latLonToXyz, rotate } from "./data";
+import { EarthData, Terrain, latLonToXyz, rotate } from "./data";
 
 // Data vectors are geocentric (x: 0°E, y: 90°E, z: north pole).
 // three.js is Y-up, so we map (x, y, z) -> (x, z, -y).
@@ -53,11 +53,28 @@ const LAND_FRAGMENT = /* glsl */ `
 precision highp float;
 uniform vec3 uSun;
 uniform float uIceN, uIceS, uVeg, uHypo, uArchean, uLava;
+uniform highp sampler2DArray uPaleo;
+uniform sampler2D uPresentTex;
+uniform float uLayerA, uLayerB, uLayerMix, uTerrain, uPresentW, uSeaLevel;
 in vec3 vPresent;
 in vec3 vPaleo;
 flat in float vKind;
 out vec4 outColor;
 ${NOISE}
+const float PI = 3.14159265;
+// terrain is stored as v = 128 + sign(e) * 127 * sqrt(|e| / 6000 m)
+float decodeE(float v){ float d = v * 255.0 - 128.0; return sign(d) * (d * d) / (127.0 * 127.0) * 6000.0; }
+float elevAt(vec2 uv){
+  float e = mix(decodeE(texture(uPaleo, vec3(uv, uLayerA)).r), decodeE(texture(uPaleo, vec3(uv, uLayerB)).r), uLayerMix);
+  if (uPresentW > 0.0) e = mix(e, decodeE(texture(uPresentTex, uv).r), uPresentW);
+  return e;
+}
+vec3 waterColor(float depth, float nz){
+  vec3 c = mix(vec3(0.22, 0.58, 0.68), vec3(0.09, 0.33, 0.52), smoothstep(0.0, 300.0, depth));
+  c = mix(c, vec3(0.03, 0.15, 0.32), smoothstep(300.0, 3000.0, depth));
+  c *= 0.95 + 0.1 * nz;
+  return mix(c, mix(vec3(0.20, 0.42, 0.33), vec3(0.06, 0.22, 0.18), smoothstep(0.0, 1500.0, depth)), uArchean);
+}
 void main(){
   vec3 n = normalize(vec3(vPaleo.x, vPaleo.z, -vPaleo.y));
   float lat = degrees(asin(clamp(normalize(vPaleo).z, -1.0, 1.0)));
@@ -90,6 +107,47 @@ void main(){
     c *= 0.9 + 0.2 * nz2;
     c = mix(c, vec3(0.95, 0.97, 1.0), ice);
   }
+  // Real terrain (PaleoDEMs, 0-540 Ma; present-day DEM near today)
+  if (uTerrain > 0.001) {
+    vec3 p = normalize(vPresent);
+    vec2 uv = vec2(atan(p.y, p.x) / (2.0 * PI) + 0.5, 0.5 - asin(clamp(p.z, -1.0, 1.0)) / PI);
+    float e = elevAt(uv);
+    float h = e - uSeaLevel + (nz2 - 0.5) * 20.0;
+    // relief shading from the elevation gradient (lit from the north-west)
+    float du = mix(1.0 / 720.0, 1.0 / 2048.0, uPresentW);
+    float coslat = max(0.08, sqrt(1.0 - p.z * p.z));
+    float ex = elevAt(uv + vec2(du, 0.0)) - elevAt(uv - vec2(du, 0.0));
+    float ey = elevAt(uv - vec2(0.0, 2.0 * du)) - elevAt(uv + vec2(0.0, 2.0 * du));
+    float metersPerDu = du * 2.0 * PI * 6.371e6;
+    vec3 N = normalize(vec3(-ex / (2.0 * metersPerDu * coslat), -ey / (4.0 * metersPerDu), 1.0 / 14.0));
+    vec3 L = normalize(vec3(-1.0, 1.0, 1.1));
+    float shade = clamp(dot(N, L) / L.z, 0.35, 1.6);
+
+    // land: climate colour from paleolatitude, then rock and snow with height
+    vec3 tropical = vec3(0.16, 0.36, 0.14);
+    vec3 arid = vec3(0.76, 0.63, 0.40);
+    vec3 temperate = vec3(0.30, 0.46, 0.22);
+    vec3 boreal = vec3(0.27, 0.36, 0.26);
+    vec3 tundra = vec3(0.55, 0.54, 0.46);
+    float aj = a + (nz - 0.5) * 10.0;
+    vec3 veg = mix(tropical, arid, smoothstep(12.0, 22.0, aj));
+    veg = mix(veg, temperate, smoothstep(30.0, 40.0, aj));
+    veg = mix(veg, boreal, smoothstep(50.0, 58.0, aj));
+    veg = mix(veg, tundra, smoothstep(63.0, 70.0, aj));
+    vec3 barren = mix(vec3(0.46, 0.37, 0.30), vec3(0.64, 0.52, 0.41), nz);
+    vec3 land = mix(barren, veg * (0.85 + 0.3 * nz2), uVeg);
+    land = mix(land, vec3(0.47, 0.41, 0.36), smoothstep(1000.0, 2800.0, h) * 0.85);
+    float snowLine = mix(4800.0, 900.0, smoothstep(25.0, 70.0, a));
+    land = mix(land, vec3(0.94, 0.95, 0.97), smoothstep(snowLine, snowLine + 700.0, h));
+    land = mix(land, vec3(0.95, 0.97, 1.0), ice);
+    land *= shade;
+
+    vec3 water = waterColor(-h, nz);
+    water = mix(water, vec3(0.84, 0.90, 0.96), ice);
+    float w = max(fwidth(h), 1.0);
+    vec3 terr = mix(water, land, smoothstep(-w, w, h));
+    c = mix(c, terr, uTerrain);
+  }
   // Beyond the plate model: show crust as a desaturated, hatched "best guess"
   float g = dot(c, vec3(0.3, 0.59, 0.11));
   c = mix(c, vec3(g) * vec3(0.95, 0.85, 1.15), uHypo * 0.75);
@@ -107,6 +165,7 @@ precision highp float;
 uniform float uGhost;
 uniform float uOpacity;
 uniform float uHypo;
+uniform float uTerrain, uPresentW;
 in vec3 vPresent;
 in vec3 vPaleo;
 flat in float vKind;
@@ -115,6 +174,9 @@ void main(){
   if (uGhost > 0.5) { outColor = vec4(1.0, 0.82, 0.3, 0.75 * uOpacity); return; }
   vec4 c = vKind > 0.5 ? vec4(1.0, 1.0, 1.0, 0.45) : vec4(0.6, 0.85, 1.0, 0.16);
   c.a *= uOpacity * (1.0 - 0.5 * uHypo);
+  // today's coastlines don't apply once real ancient shorelines are shown
+  c.a *= 1.0 - uTerrain * (1.0 - uPresentW) * 0.9;
+  if (vKind < 0.5) c.a *= 1.0 - uTerrain;
   outColor = c;
 }
 `;
@@ -178,6 +240,18 @@ void main(){
   outColor = vec4(uColor * glow * lit * 1.6, glow * lit);
 }
 `;
+
+function placeholderArray() {
+  const t = new THREE.DataArrayTexture(new Uint8Array([128]), 1, 1, 1);
+  t.format = THREE.RedFormat;
+  t.needsUpdate = true;
+  return t;
+}
+function placeholder2D() {
+  const t = new THREE.DataTexture(new Uint8Array([128]), 1, 1, THREE.RedFormat);
+  t.needsUpdate = true;
+  return t;
+}
 
 export interface GlobeOptions {
   follow: boolean;
@@ -255,6 +329,14 @@ export class Globe {
       uHypo: { value: 0 },
       uArchean: { value: 0 },
       uLava: { value: 0 },
+      uPaleo: { value: placeholderArray() },
+      uPresentTex: { value: placeholder2D() },
+      uLayerA: { value: 0 },
+      uLayerB: { value: 0 },
+      uLayerMix: { value: 0 },
+      uTerrain: { value: 0 },
+      uPresentW: { value: 0 },
+      uSeaLevel: { value: 0 },
     };
 
     this.addStars();
@@ -460,7 +542,48 @@ export class Globe {
     this.camera.position.copy(toThree(latLonToXyz(lat, lon)).multiplyScalar(d));
   }
 
+  private terrain: Terrain | null = null;
+  private lastT = 0;
+  private lastClimate: Climate | null = null;
+  private terrainFade = 0;
+
+  setTerrain(tr: Terrain) {
+    const pal = new THREE.DataArrayTexture(tr.paleo, tr.pw, tr.ph, tr.ages.length);
+    pal.format = THREE.RedFormat;
+    pal.minFilter = pal.magFilter = THREE.LinearFilter;
+    pal.wrapS = THREE.RepeatWrapping;
+    pal.needsUpdate = true;
+    const pre = new THREE.DataTexture(tr.present, tr.dw, tr.dh, THREE.RedFormat);
+    pre.minFilter = pre.magFilter = THREE.LinearFilter;
+    pre.wrapS = THREE.RepeatWrapping;
+    pre.needsUpdate = true;
+    this.plateUniforms.uPaleo.value = pal;
+    this.plateUniforms.uPresentTex.value = pre;
+    this.terrain = tr;
+  }
+
+  private updateTerrain(t: number, cl: Climate) {
+    const u = this.plateUniforms;
+    const tr = this.terrain;
+    if (!tr) return;
+    const ages = tr.ages;
+    let i = 0;
+    while (i < ages.length - 2 && ages[i + 1] < t) i++;
+    const a = Math.min(1, Math.max(0, (t - ages[i]) / (ages[i + 1] - ages[i])));
+    u.uLayerA.value = i;
+    u.uLayerB.value = i + 1;
+    u.uLayerMix.value = a;
+    const last = ages[ages.length - 1];
+    // fade the terrain in after loading, and out beyond the oldest snapshot
+    u.uTerrain.value = this.terrainFade * Math.min(1, Math.max(0, 1 - (t - last) / 60));
+    u.uPresentW.value = Math.min(1, Math.max(0, 1 - (t - 1) / 2));
+    u.uSeaLevel.value = cl.seaLevel;
+  }
+
   setState(t: number, rotations: Float32Array, cl: Climate) {
+    this.lastT = t;
+    this.lastClimate = cl;
+    this.updateTerrain(t, cl);
     this.rotData.set(rotations);
     this.rotTex.needsUpdate = true;
     const u = this.plateUniforms;
@@ -513,6 +636,10 @@ export class Globe {
       this.camera.position.copy(cur.multiplyScalar(d));
     }
     this.controls.autoRotate = this.opts.autoRotate && !this.opts.follow;
+    if (this.terrain && this.terrainFade < 1 && this.lastClimate) {
+      this.terrainFade = Math.min(1, this.terrainFade + dt / 1.2);
+      this.updateTerrain(this.lastT, this.lastClimate);
+    }
     // Scale drag and zoom by the camera's height above the surface, so the ground
     // stays under your finger when zoomed in (OrbitControls rotates by a fixed
     // angle per pixel, which sweeps across continents when you're close).

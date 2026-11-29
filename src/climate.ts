@@ -14,6 +14,7 @@ export interface Climate {
   lava: number; // 0..1 molten surface
   archean: number; // 0..1 iron-rich green ocean / hazy sky
   hypothetical: number; // 0 = plate model, 1 = beyond the model
+  seaLevel: number; // metres relative to today (ice-age shorelines); 0 before 5.3 Ma
 }
 
 // [time Ma, north ice latitude, south ice latitude]; linearly interpolated.
@@ -76,8 +77,11 @@ function lr04At(lr: { ka: number[]; d18o: number[] }, ka: number): number {
 
 export function climateAt(t: number, lr: { ka: number[]; d18o: number[] }, modelMax: number): Climate {
   let iceN: number, iceS: number;
+  let seaLevel = 0;
   if (t <= 5.32) {
     const d = lr04At(lr, t * 1000);
+    // ~120 m lower at the Last Glacial Maximum (d18O ~5.0) than today (3.23)
+    seaLevel = Math.min(25, Math.max(-130, (-(d - 3.23) / 1.77) * 120));
     // Present ~3.2‰ -> Greenland-sized cap; Last Glacial Maximum ~5.0‰ -> ice to ~45°N.
     iceN = d <= 2.9 ? 90 : d <= 3.23 ? lerp(90, 72, (d - 2.9) / 0.33) : lerp(72, 45, (d - 3.23) / 1.77);
     iceS = Math.min(68, Math.max(55, 65 - (d - 3.23) * 4.5));
@@ -91,5 +95,6 @@ export function climateAt(t: number, lr: { ka: number[]; d18o: number[] }, model
     lava: clamp01((t - 4380) / 120),
     archean: clamp01((t - 2350) / 150),
     hypothetical: clamp01((t - modelMax) / 150),
+    seaLevel,
   };
 }
