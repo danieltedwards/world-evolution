@@ -16,6 +16,7 @@ export interface PlaceActions {
   playStory(p: Place): void;
   flyTo(p: Place): void;
   next(): void;
+  recentre(p: Place): void;
   closed(): void;
 }
 
@@ -62,7 +63,7 @@ export class PlaceCard {
         </div>
         <div class="mini-caption" hidden>
           <p class="mini-chapter"></p>
-          <div class="mini-actions"><button data-act="next">Next ›</button><button data-act="story" class="mini-pause">❚❚ Pause</button></div>
+          <div class="mini-actions"><button data-act="next">Next ›</button><button data-act="story" class="mini-pause">❚❚ Pause</button><button data-act="recentre" class="mini-recentre" hidden>⌖ Re-centre</button></div>
           <div class="hold-bar"><i></i></div>
         </div>
       </div>
@@ -219,6 +220,11 @@ export class PlaceCard {
     bar.style.transform = ms ? "" : "scaleX(0)";
   }
 
+  /** Show a Re-centre button while the camera is free (the user dragged the map). */
+  setLocked(locked: boolean) {
+    this.el.querySelectorAll<HTMLElement>(".mini-recentre, .card-recentre").forEach((b) => (b.hidden = locked));
+  }
+
   hideCaption() {
     const cap = this.el.querySelector<HTMLElement>(".mini-caption");
     if (cap) cap.hidden = true;
@@ -265,6 +271,7 @@ export class PlaceCard {
       case "collapse": this.collapse(true); break;
       case "expand": this.collapse(false); break;
       case "next": this.actions.next(); break;
+      case "recentre": this.actions.recentre(p); this.setLocked(true); break;
       case "photo": this.openLightbox(this.photoKey); break;
       case "story": this.actions.playStory(p); break;
       case "fly": this.actions.flyTo(p); break;

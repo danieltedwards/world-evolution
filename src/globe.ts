@@ -324,7 +324,6 @@ export class Globe {
   /** A tap (not a drag) on the globe, in canvas pixels. */
   onTap: (x: number, y: number, pointerType: string) => void = () => {};
   fossils: FossilLayer | null = null;
-  private velocity: THREE.Vector3 | null = null; // angular velocity while dragging (axis * rad/s)
   private spin: THREE.Vector3 | null = null; // momentum after release
   opts: GlobeOptions = { follow: true, showCities: true, showPresent: false, showGrid: true, autoRotate: false };
 
@@ -360,6 +359,8 @@ export class Globe {
       let grab: THREE.Vector3 | null = null;
       let lastMove = 0;
       let lastXY = [0, 0];
+      // recent camera directions, to measure a flick over a real time window (not one event)
+      const samples: { t: number; dir: THREE.Vector3 }[] = [];
       el.addEventListener("pointerdown", (ev) => {
         lastXY = [ev.clientX, ev.clientY];
         active.add(ev.pointerId);
@@ -372,7 +373,7 @@ export class Globe {
         }
         down = { x: ev.clientX, y: ev.clientY, t: performance.now(), moved: false };
         grab = this.surfacePoint(ev.clientX, ev.clientY);
-        this.velocity = null;
+        samples.length = 0;
         lastMove = performance.now();
       });
       el.addEventListener("pointermove", (ev) => {
@@ -397,16 +398,9 @@ export class Globe {
         }
         this.orbitBy(q);
         lastXY = [ev.clientX, ev.clientY];
-        // momentum: remember the angular velocity of the last moves
-        const dt = Math.max(1, now - lastMove) / 1000;
         lastMove = now;
-        const axis = new THREE.Vector3(q.x, q.y, q.z);
-        const sin = axis.length();
-        if (sin > 1e-9) {
-          const ang = 2 * Math.atan2(sin, q.w);
-          const w = axis.normalize().multiplyScalar(ang / dt);
-          this.velocity = this.velocity ? this.velocity.lerp(w, 0.5) : w;
-        }
+        samples.push({ t: now, dir: this.camera.position.clone().normalize() });
+        while (samples.length > 2 && now - samples[0].t > 120) samples.shift();
       });
       const up = (ev: PointerEvent) => {
         active.delete(ev.pointerId);
@@ -414,8 +408,22 @@ export class Globe {
           const r = el.getBoundingClientRect();
           this.onTap(ev.clientX - r.left, ev.clientY - r.top, ev.pointerType);
         }
-        if (down?.moved && this.velocity && performance.now() - lastMove < 80) this.spin = this.velocity.clone();
-        this.velocity = null;
+        // momentum: average angular speed over the last ~120 ms, capped relative to the zoom
+        const now = performance.now();
+        if (down?.moved && samples.length >= 2 && now - lastMove < 80) {
+          const a = samples[0], b = samples[samples.length - 1];
+          const span = (b.t - a.t) / 1000;
+          if (span >= 0.03) {
+            const axis = new THREE.Vector3().crossVectors(a.dir, b.dir);
+            const ang = Math.atan2(axis.length(), a.dir.dot(b.dir));
+            if (axis.lengthSq() > 1e-12) {
+              const h = Math.max(0.01, this.camera.position.length() - 1);
+              const w = Math.min(ang / span, 2.5 * h);
+              this.spin = axis.normalize().multiplyScalar(w);
+            }
+          }
+        }
+        samples.length = 0;
         down = null;
         grab = null;
       };
@@ -906,6 +914,7 @@ export class Globe {
       const w = this.spin.length();
       if (w < 0.01) this.spin = null;
       else {
+        // spin rotates the camera direction about the axis (camera moves the same way it was dragged)
         this.orbitBy(new THREE.Quaternion().setFromAxisAngle(this.spin.clone().normalize(), w * dt));
         this.spin.multiplyScalar(Math.exp(-dt / 0.3));
       }
@@ -927,7 +936,9 @@ export class Globe {
     const dist = this.camera.position.length();
     const h = dist - 1;
     // each zoom step changes the height above the ground by a similar fraction
-    this.controls.zoomSpeed = Math.min(2, Math.max(0.15, (2.5 * h) / dist));
+    // OrbitControls scales the distance from the Earth's centre; to make a pinch change the
+    // height above the ground by the same ratio as the fingers, the exponent must be ~h/dist
+    this.controls.zoomSpeed = Math.min(1, Math.max(0.03, (1.1 * h) / dist));
     this.controls.update();
 
     // Sun comes from over the viewer's upper-left shoulder so the visible side is always lit.

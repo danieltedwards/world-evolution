@@ -94,6 +94,7 @@ async function main() {
     from: number; to: number; t0: number; dur: number; holdEnd: number; pausedAt: number;
   };
   let story: Story | null = null;
+  const storyProgress = new Map<string, number>(); // place id -> chapter to resume from
   const logLerp = (a: number, b: number, k: number) => {
     const e = 1e-4; // so recent dates (years ago) and deep time interpolate evenly
     return Math.exp(Math.log(a + e) + (Math.log(b + e) - Math.log(a + e)) * k) - e;
@@ -109,6 +110,11 @@ async function main() {
     s.dur = Math.abs(s.from - s.to) < 1e-6 ? 600 : Math.min(11000, 3500 + 1800 * decades);
     timeline.setView(Math.min(EARTH_AGE, Math.max(s.from, s.to, 4e-4) * 1.6), 0);
     placeCard.reveal(s.i);
+    storyProgress.set(s.p.id, s.i);
+    if (globe.focusedId !== s.p.id) {
+      globe.focusPlace(s.p, true);
+      placeCard.setLocked(true);
+    }
     if (!s.once) placeCard.showCaption(c, 0);
   };
   const stopStory = () => {
@@ -157,6 +163,7 @@ async function main() {
         if (!s.once) placeCard.showCaption(s.p.chapters[s.i], CHAPTER_HOLD);
       }
     } else if (now >= s.holdEnd) {
+      if (!s.once && s.i + 1 >= s.p.chapters.length) storyProgress.delete(s.p.id);
       if (s.once || s.i + 1 >= s.p.chapters.length) return stopStory();
       s.i++;
       travelTo(s, now);
@@ -169,7 +176,13 @@ async function main() {
         pauseStory(!story.pausedAt);
         return;
       }
-      startStory(p);
+      // resume where the story left off; start over once it has finished
+      const i = storyProgress.get(p.id) ?? 0;
+      startStory(p, i < p.chapters.length - 1 ? i : 0);
+    },
+    recentre: (p) => {
+      globe.focusPlace(p, true);
+      placeCard.setLocked(true);
     },
     flyTo: (p) => globe.focusPlace(p),
     next: () => {
@@ -343,7 +356,10 @@ async function main() {
   };
   playBtn.onclick = () => {
     if (story && !story.once) pauseStory(!story.pausedAt);
-    else setPlaying(!playing);
+    else if (!playing && placeCard.isOpen && placeCard.place && storyProgress.has(placeCard.place.id)) {
+      const p = placeCard.place;
+      startStory(p, storyProgress.get(p.id)!);
+    } else setPlaying(!playing);
   };
 
   for (const p of PRESETS) {
@@ -364,9 +380,11 @@ async function main() {
   };
   opt("opt-follow", "follow");
   globe.onUserRotate = () => {
+    // dragging frees the camera so you can look around; a story keeps playing
+    // (and re-centres at its next chapter, or via the Re-centre button)
     if (globe.focused) {
       globe.focusPlace(null);
-      stopStory();
+      placeCard.setLocked(false);
     }
     globe.opts.follow = false;
     $<HTMLInputElement>("opt-follow").checked = false;
