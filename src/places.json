@@ -238,5 +238,46 @@
         "caption": "The buried Chicxulub crater, Yucatán (map)"
       }
     ]
+  },
+  {
+    "id": "new-york",
+    "name": "New York City",
+    "subtitle": "Lower Manhattan, New York, United States",
+    "lat": 40.7128,
+    "lon": -74.006,
+    "tileDeg": 2,
+    "diorama": "nyc",
+    "photos": [
+      {
+        "key": "ny-skyline",
+        "wiki": "Lower_Manhattan",
+        "caption": "Lower Manhattan today"
+      },
+      {
+        "key": "ny-amsterdam",
+        "wiki": "New_Amsterdam",
+        "caption": "New Amsterdam, the Dutch town at the island's tip"
+      },
+      {
+        "key": "ny-schist",
+        "wiki": "Manhattan_Schist",
+        "caption": "Manhattan Schist, the island's ancient bedrock"
+      },
+      {
+        "key": "ny-palisades",
+        "wiki": "Palisades_Sill",
+        "caption": "The Palisades, cliffs of 200-million-year-old volcanic rock across the Hudson"
+      },
+      {
+        "key": "ny-bridge",
+        "wiki": "Brooklyn_Bridge",
+        "caption": "The Brooklyn Bridge"
+      },
+      {
+        "key": "ny-owtc",
+        "wiki": "One_World_Trade_Center",
+        "caption": "One World Trade Center"
+      }
+    ]
   }
 ]

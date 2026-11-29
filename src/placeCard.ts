@@ -8,6 +8,7 @@ export interface PlaceActions {
   flyTo(p: Place): void;
   next(): void;
   recentre(p: Place): void;
+  diorama(p: Place): void;
   closed(): void;
 }
 
@@ -75,6 +76,7 @@ export class PlaceCard {
         <button data-act="story">▶ Play the story</button>
         <button data-act="fly">Fly there</button>
       </div>
+      ${p.diorama ? `<button class="diorama-btn" data-act="diorama"><b>Open the diorama</b><span>Watch ${esc(p.name)} grow as a miniature model, year by year</span></button>` : ""}
       <h3>Story</h3>
       <ol class="chapters">${p.chapters
         .map((c, i) => `<li><button data-ch="${i}"><span class="ch-date">${formatTime(c.t, false)}</span><b>${esc(c.title)}</b><span class="ch-text">${esc(c.text)}</span></button></li>`)
@@ -295,6 +297,7 @@ export class PlaceCard {
       case "photo-ch": if (b.dataset.key) this.openLightbox(b.dataset.key); break;
       case "story": this.actions.playStory(p); break;
       case "fly": this.actions.flyTo(p); break;
+      case "diorama": this.actions.diorama(p); break;
     }
   }
 }

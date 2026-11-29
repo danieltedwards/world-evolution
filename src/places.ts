@@ -32,6 +32,7 @@ export interface Place {
   lat: number;
   lon: number;
   tileDeg: number;
+  diorama?: string; // id of a diorama (miniature model through time) for this place
   photos: PhotoDef[];
   chapters: Chapter[];
   landmarks: Landmark[];
@@ -124,6 +125,31 @@ const STORIES: Record<string, { chapters: Chapter[]; landmarks: Landmark[] }> = 
     landmarks: [
       { name: "Tengboche Monastery", lat: 27.8363, lon: 86.7646, start: 1916, end: 1923 },
       { name: "Summit, first climbed", lat: 27.9881, lon: 86.925, start: 1953, end: 1953 },
+    ],
+  },
+  "new-york": {
+    chapters: [
+      { t: 450, title: "Manhattan's bedrock forms", photo: "ny-schist", text: "Seafloor muds are squeezed and heated as a chain of volcanic islands collides with North America, forming the Manhattan Schist - the hard rock that later holds up Manhattan's skyscrapers." },
+      { t: 300, title: "Mountains as high as the Himalaya", text: "As Pangaea assembles, the Appalachian mountains rise to Himalayan heights; they have been wearing down ever since." },
+      { t: 200, title: "Pangaea splits", photo: "ny-palisades", text: "As the Atlantic begins to open, molten rock pushes into the crust here and cools into the Palisades cliffs across the Hudson." },
+      { t: 0.021, title: "Under the ice", text: "At the peak of the last ice age, the ice sheet reaches Staten Island. The rubble it leaves at its edge becomes Long Island, and the coast lies some 100 km further out." },
+      { t: year(1609), title: "Mannahatta", text: "Henry Hudson sails into the harbour. The island is Mannahatta, home of the Lenape - forests, streams, marshes and hills." },
+      { t: year(1625), title: "New Amsterdam", photo: "ny-amsterdam", text: "The Dutch West India Company builds Fort Amsterdam at the island's tip. In 1653 a wooden wall is built across the island - today's Wall Street." },
+      { t: year(1664), title: "New York", text: "English warships take the town without a fight and rename it New York." },
+      { t: year(1811), title: "The grid", text: "The Commissioners' Plan lays out the famous street grid for the rest of Manhattan." },
+      { t: year(1883), title: "The Brooklyn Bridge", photo: "ny-bridge", text: "The world's longest suspension bridge links Manhattan and Brooklyn." },
+      { t: year(1913), title: "The race for the sky", text: "The Woolworth Building becomes the world's tallest; Lower Manhattan fills with skyscrapers, followed by Midtown's Empire State Building in 1931." },
+      { t: year(2001), title: "September 11", text: "Terrorist attacks destroy the World Trade Center towers; 2,753 people are killed in New York." },
+      { t: year(2014), title: "One World Trade Center", photo: "ny-owtc", text: "The new tower opens at 541 m (1,776 ft), the tallest building in the Western Hemisphere." },
+    ],
+    landmarks: [
+      { name: "Fort Amsterdam", lat: 40.704, lon: -74.0137, start: 1625, end: 1626, gone: 1790 },
+      { name: "Brooklyn Bridge", lat: 40.7061, lon: -73.9969, start: 1869, end: 1883 },
+      { name: "Woolworth Building", lat: 40.7124, lon: -74.0083, start: 1910, end: 1913 },
+      { name: "Empire State Building", lat: 40.7484, lon: -73.9857, start: 1930, end: 1931 },
+      { name: "Statue of Liberty", lat: 40.6892, lon: -74.0445, start: 1875, end: 1886 },
+      { name: "Twin Towers", lat: 40.7112, lon: -74.0134, start: 1968, end: 1973, gone: 2001 },
+      { name: "One World Trade Center", lat: 40.7130, lon: -74.0132, start: 2006, end: 2014 },
     ],
   },
   "mexico-city": {

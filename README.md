@@ -46,6 +46,7 @@ python pipeline/build_climate.py   # LR04 ice record -> public/data/lr04.json
 python pipeline/build_terrain.py   # PaleoDEMs re-projected onto the plates -> public/data/terrain.{json,bin}
 python pipeline/build_places.py    # place terrain tiles + Wikimedia photos -> public/data/tiles.*, public/places/
 python pipeline/build_fossils.py   # PBDB fossil sites + diversity curve -> public/data/fossils.*
+python pipeline/build_diorama_nyc.py  # Lower Manhattan diorama -> public/dioramas/nyc.json
 ```
 
 `build_plates.py` downloads the model from the GPlates model repository, triangulates
@@ -74,6 +75,11 @@ src/places.json    featured places (coordinates, terrain tile size, photos)
 src/places.ts      place stories and landmarks
 src/placeCard.ts   the place panel
 src/fossilLayer.ts fossil sites on the globe (GPU points, picking, counts)
+src/fossilCard.ts  live fossil-site details (Paleobiology Database + Wikipedia)
+src/detailTiles.ts streaming satellite imagery + elevation tiles
+src/photos.ts      place photos (hosted or live from Wikimedia)
+src/diorama.ts     tilt-shift miniature model of a place through time
+src/dioramas.ts    diorama definitions (range, events, era edges)
 ```
 
 ## Data sources & credits
@@ -88,6 +94,9 @@ src/fossilLayer.ts fossil sites on the globe (GPU points, picking, counts)
   doi:10.7289/V5C8276M. Photos from Wikimedia Commons; author and licence are shown on each
   photo in the app and recorded in `public/places/credits.json`.
 - **Fossils & diversity**: The Paleobiology Database, https://paleobiodb.org (CC BY 4.0).
+- **New York diorama**: NYC Open Data (BUILDING 5zhs-2jue, BUILDING_HISTORIC ipkp-snf6,
+  Borough Boundaries gthc-hcne). Early city, forest and landfill are illustrative estimates.
+- **Today's satellite view**: Sentinel-2 cloudless by EOX (CC BY-NC-SA 4.0); elevation from AWS Terrain Tiles.
 - **Ice volume**: Lisiecki, L. E. & Raymo, M. E. (2005). *A Pliocene–Pleistocene stack of
   57 globally distributed benthic δ18O records.* Paleoceanography 20, PA1003.
 - **Geologic time scale**: International Commission on Stratigraphy, International

@@ -43,6 +43,13 @@
    "lat1": 20.933,
    "lon0": -100.633,
    "lon1": -97.633
+  },
+  {
+   "id": "new-york",
+   "lat0": 39.7128,
+   "lat1": 41.7128,
+   "lon0": -75.006,
+   "lon1": -73.006
   }
  ],
  "source": "NOAA ETOPO1 (Amante & Eakins 2009), doi:10.7289/V5C8276M"

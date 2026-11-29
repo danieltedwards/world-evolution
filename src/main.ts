@@ -8,6 +8,9 @@ import { EVENTS, EarthEvent } from "./events";
 import { EARTH_AGE, SUPERCONTINENTS, UNITS, Unit, formatTick, formatTime, unitsAt } from "./geotime";
 import { PeriodCard } from "./periodCard";
 import { FossilCard } from "./fossilCard";
+import { Diorama } from "./diorama";
+import { DIORAMAS } from "./dioramas";
+import { PRESENT_YEAR } from "./places";
 import { Globe } from "./globe";
 import { Timeline } from "./timeline";
 
@@ -85,6 +88,14 @@ async function main() {
   });
 
   const fossilCard = new FossilCard();
+  const diorama = new Diorama();
+  if (location.search.includes("debug")) Object.assign(window, { __d: diorama });
+  diorama.onClose = (year) => {
+    // back on the globe at the year you left the model
+    const ma = Math.max(0, (PRESENT_YEAR - year) / 1e6);
+    timeline.setView(Math.max(ma * 3, 4e-4), 0);
+    setTime(ma);
+  };
 
   // ------------------------------------------------------------------ places
   const imgBase = import.meta.env.BASE_URL + "places/";
@@ -184,6 +195,14 @@ async function main() {
       // resume where the story left off; start over once it has finished
       const i = storyProgress.get(p.id) ?? 0;
       startStory(p, i < p.chapters.length - 1 ? i : 0);
+    },
+    diorama: (p) => {
+      const def = p.diorama ? DIORAMAS[p.diorama] : undefined;
+      if (!def) return;
+      setPlaying(false);
+      if (story) pauseStory(true);
+      // open at the globe's current year if it falls inside the diorama's range
+      diorama.open(def, PRESENT_YEAR - t * 1e6);
     },
     recentre: (p) => {
       globe.focusPlace(p, true);
@@ -414,6 +433,7 @@ async function main() {
     <li><b>Place close-ups</b>: NOAA ETOPO1 1 arc-minute global relief (Amante &amp; Eakins 2009, <a href="https://doi.org/10.7289/V5C8276M" target="_blank" rel="noopener">doi:10.7289/V5C8276M</a>). Photos from Wikimedia Commons, credited on each photo.</li>
     <li><b>Fossils &amp; diversity</b>: The Paleobiology Database (<a href="https://paleobiodb.org" target="_blank" rel="noopener">paleobiodb.org</a>, CC BY 4.0) — fossil occurrences grouped into sites, and range-through animal genus counts per stage.</li>
     <li><b>Today's satellite view</b>: <a href="https://s2maps.eu" target="_blank" rel="noopener">Sentinel-2 cloudless</a> by EOX IT Services GmbH (contains modified Copernicus Sentinel data 2020), CC BY-NC-SA 4.0. Elevation: <a href="https://registry.opendata.aws/terrain-tiles/" target="_blank" rel="noopener">AWS Terrain Tiles</a> (Mapzen; SRTM, GMTED, ETOPO1 and others).</li>
+    <li><b>New York diorama</b>: buildings, years built and demolished, and the shoreline from <a href="https://opendata.cityofnewyork.us" target="_blank" rel="noopener">NYC Open Data</a> (BUILDING, BUILDING_HISTORIC, Borough Boundaries). The early city, forest and landfill are estimates for illustration.</li>
     <li><b>Ice volume</b>: Lisiecki, L. E. &amp; Raymo, M. E. (2005). A Pliocene–Pleistocene stack of 57 globally distributed benthic δ¹⁸O records. Paleoceanography 20, PA1003.</li>
     <li><b>Geologic time scale</b>: International Commission on Stratigraphy, International Chronostratigraphic Chart v2023/09.</li>`;
 

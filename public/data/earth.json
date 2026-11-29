@@ -284,6 +284,12 @@
    "plateId": 215,
    "crustAge": 250.0,
    "series": 30
+  },
+  {
+   "id": "new-york",
+   "plateId": 101,
+   "crustAge": 600.0,
+   "series": 0
   }
  ],
  "plateSeries": {

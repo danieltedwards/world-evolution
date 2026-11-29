@@ -167,5 +167,6 @@ def build_photos() -> None:
 if __name__ == "__main__":
     print("Terrain tiles")
     build_tiles()
-    print("Photos")
-    build_photos()
+    if "--tiles-only" not in sys.argv:
+        print("Photos")
+        build_photos()

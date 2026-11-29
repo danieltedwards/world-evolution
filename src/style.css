@@ -438,3 +438,78 @@ dialog a { color: #9cc9ff; }
 .loading { color: var(--muted); font-size: 12px; margin: 0; }
 .fossil-src { font-size: 11px; color: var(--muted); margin-top: 14px; }
 @media (max-width: 720px) { .fossil-wiki img { width: 84px; height: 84px; } }
+
+/* ---------------------------------------------------------------- diorama */
+.diorama-btn {
+  width: 100%; margin: 8px 0 4px; text-align: left; cursor: pointer; display: grid; gap: 2px;
+  font: inherit; color: #1a1405; background: linear-gradient(135deg, #ffd36b, #f2a65a); border: 0; border-radius: 10px; padding: 10px 12px;
+}
+.diorama-btn b { font-size: 14px; }
+.diorama-btn span { font-size: 12px; opacity: 0.8; }
+#diorama { position: fixed; inset: 0; z-index: 25; background: #c9d6df; }
+#diorama[hidden] { display: none; }
+.dio-view { position: absolute; inset: 0; }
+.dio-view canvas { display: block; touch-action: none; }
+.dio-labels { position: absolute; inset: 0; pointer-events: none; overflow: hidden; }
+.dio-label {
+  position: absolute; left: 0; top: 0; transform-origin: 0 0; white-space: nowrap; font-size: 12px; font-weight: 600;
+  color: #1a1405; background: rgba(255, 220, 140, 0.92); border-radius: 99px; padding: 2px 8px; margin: -12px 0 0 -10px;
+  box-shadow: 0 1px 4px rgba(0,0,0,0.3);
+}
+.dio-label[hidden] { display: none; }
+.dio-head {
+  position: absolute; left: calc(12px + var(--sl)); right: calc(12px + var(--sr)); top: calc(12px + var(--st));
+  display: flex; align-items: flex-start; gap: 12px; pointer-events: none;
+}
+.dio-head > * { pointer-events: auto; }
+.dio-head > div:first-child { flex: 1; }
+.dio-kicker { font-size: 11px; letter-spacing: 0.14em; text-transform: uppercase; color: #3c4a57; font-weight: 700; }
+.dio-title { margin: 0; font-size: 22px; color: #1d2a36; }
+.dio-year {
+  font-size: 40px; font-weight: 800; color: #1d2a36; font-variant-numeric: tabular-nums; line-height: 1;
+  background: rgba(255,255,255,0.75); border-radius: 12px; padding: 6px 14px;
+}
+.dio-close {
+  font: inherit; font-size: 18px; width: 44px; height: 44px; cursor: pointer; color: #1d2a36;
+  background: rgba(255,255,255,0.85); border: 0; border-radius: 12px;
+}
+.dio-caption {
+  position: absolute; left: calc(12px + var(--sl)); top: calc(80px + var(--st)); max-width: min(380px, calc(100vw - 24px));
+  background: rgba(255,255,255,0.88); color: #1d2a36; border-radius: 12px; padding: 10px 14px; font-size: 13px;
+  box-shadow: 0 4px 16px rgba(0,0,0,0.15);
+}
+.dio-caption[hidden] { display: none; }
+.dio-caption span { color: #b5651d; font-weight: 700; font-size: 12px; }
+.dio-caption b { display: block; font-size: 15px; }
+.dio-caption p { margin: 4px 0 0; line-height: 1.45; }
+.dio-bar {
+  position: absolute; left: calc(12px + var(--sl)); right: calc(12px + var(--sr)); bottom: calc(12px + var(--sb));
+  background: rgba(255,255,255,0.88); color: #1d2a36; border-radius: 14px; padding: 10px 14px 8px;
+  box-shadow: 0 4px 16px rgba(0,0,0,0.15);
+}
+.dio-controls { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; font-size: 13px; }
+.dio-controls button, .dio-controls select {
+  font: inherit; color: #1d2a36; background: #fff; border: 1px solid #c3ccd5; border-radius: 8px; padding: 5px 10px; cursor: pointer;
+}
+.dio-play { width: 44px; font-size: 15px; }
+.dio-rate { color: #5b6976; font-size: 12px; }
+.dio-legend { margin-left: auto; display: flex; align-items: center; gap: 6px; font-size: 12px; color: #3c4a57; flex-wrap: wrap; }
+.dio-legend i { width: 12px; height: 12px; border-radius: 3px; display: inline-block; margin-left: 6px; }
+.dio-legend i.real { background: #8fa3b5; }
+.dio-legend i.est { background: #d8b9a8; }
+.dio-legend i.lost { background: #f2c14e; }
+.dio-track { position: relative; margin-top: 10px; padding-top: 12px; }
+.dio-marks { position: absolute; left: 8px; right: 8px; top: 0; height: 12px; }
+.dio-marks button {
+  position: absolute; top: 0; width: 12px; height: 12px; margin-left: -6px; border-radius: 50%; padding: 0; cursor: pointer;
+  background: #f2a65a; border: 2px solid #fff; box-shadow: 0 1px 3px rgba(0,0,0,0.3);
+}
+.dio-marks button.on { background: #b5651d; transform: scale(1.25); }
+.dio-slider { width: 100%; accent-color: #b5651d; }
+.dio-src { margin: 4px 0 0; font-size: 10px; color: #6b7884; }
+@media (max-width: 720px) {
+  .dio-year { font-size: 28px; }
+  .dio-title { font-size: 17px; }
+  .dio-legend { margin-left: 0; width: 100%; }
+  .dio-caption { top: auto; bottom: calc(150px + var(--sb)); left: 12px; right: 12px; max-width: none; }
+}
