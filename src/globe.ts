@@ -3,6 +3,8 @@ import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
 import type { Climate } from "./climate";
 import { EarthData, Terrain, Tiles, latLonToXyz, rotate } from "./data";
 import { Landmark, Place, landmarkState } from "./places";
+import { FossilLayer } from "./fossilLayer";
+import type { Fossils } from "./data";
 
 // Data vectors are geocentric (x: 0°E, y: 90°E, z: north pole).
 // three.js is Y-up, so we map (x, y, z) -> (x, z, -y).
@@ -319,6 +321,9 @@ export class Globe {
   private lastFrame = 0;
   /** Called when the user grabs the globe (so the UI can switch off follow mode). */
   onUserRotate: () => void = () => {};
+  /** A tap (not a drag) on the globe, in canvas pixels. */
+  onTap: (x: number, y: number, pointerType: string) => void = () => {};
+  fossils: FossilLayer | null = null;
   opts: GlobeOptions = { follow: true, showCities: true, showPresent: false, showGrid: true, autoRotate: false };
 
   constructor(private container: HTMLElement, private data: EarthData) {
@@ -338,8 +343,28 @@ export class Globe {
     this.controls.minDistance = 1.02;
     this.controls.maxDistance = 9;
     this.controls.autoRotateSpeed = 0.4;
-    // dragging the globe (not wheel-zooming) hands the camera back to the user
-    this.renderer.domElement.addEventListener("pointerdown", () => this.onUserRotate());
+    // Dragging the globe (not wheel-zooming, not a tap) hands the camera back to the user;
+    // a tap picks whatever is under the finger.
+    {
+      const el = this.renderer.domElement;
+      let down: { x: number; y: number; t: number; moved: boolean } | null = null;
+      el.addEventListener("pointerdown", (ev) => {
+        down = { x: ev.clientX, y: ev.clientY, t: performance.now(), moved: false };
+      });
+      el.addEventListener("pointermove", (ev) => {
+        if (down && !down.moved && Math.hypot(ev.clientX - down.x, ev.clientY - down.y) > 5) {
+          down.moved = true;
+          this.onUserRotate();
+        }
+      });
+      el.addEventListener("pointerup", (ev) => {
+        if (down && !down.moved && performance.now() - down.t < 500) {
+          const r = el.getBoundingClientRect();
+          this.onTap(ev.clientX - r.left, ev.clientY - r.top, ev.pointerType);
+        }
+        down = null;
+      });
+    }
     this.featCentroid = this.computeCentroids();
 
     const m = data.manifest;
@@ -610,6 +635,17 @@ export class Globe {
     this.plateUniforms.uPaleo.value = pal;
     this.plateUniforms.uPresentTex.value = pre;
     this.terrain = tr;
+  }
+
+  setFossils(f: Fossils) {
+    this.fossils = new FossilLayer(f, this.plateUniforms.uRot, this.camDist);
+    this.scene.add(this.fossils.points);
+  }
+
+  /** Index of the fossil site nearest a canvas point, or -1. */
+  pickFossil(x: number, y: number, radius: number): number {
+    if (!this.fossils || !this.fossils.points.visible) return -1;
+    return this.fossils.pick(x, y, this.rotData, this.camera, this.container.clientWidth, this.container.clientHeight, radius);
   }
 
   setTiles(tl: Tiles) {
