@@ -232,6 +232,14 @@ export class Diorama {
     this.setYear(y0 <= this.range[0] + 1 || y0 >= this.range[1] - 1 ? this.range[0] : y0);
     this.updateRate();
     this.resize();
+    // tall (phone) screens: pull the starting view back so the whole model fits
+    if (this.camera.aspect < 1 && this.controls) {
+      const off = this.camera.position.clone().sub(this.controls.target);
+      if (off.length() < 5000) {
+        this.camera.position.copy(this.controls.target).add(off.multiplyScalar(Math.min(2.2, 1 / this.camera.aspect)));
+        this.controls.update();
+      }
+    }
     this.last = performance.now();
     cancelAnimationFrame(this.raf);
     const loop = (now: number) => {

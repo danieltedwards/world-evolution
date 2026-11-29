@@ -511,5 +511,6 @@ dialog a { color: #9cc9ff; }
   .dio-year { font-size: 28px; }
   .dio-title { font-size: 17px; }
   .dio-legend { margin-left: 0; width: 100%; }
-  .dio-caption { top: auto; bottom: calc(150px + var(--sb)); left: 12px; right: 12px; max-width: none; }
+  .dio-caption { top: calc(70px + var(--st)); left: 12px; right: 12px; max-width: none; padding: 8px 12px; font-size: 12px; }
+  .dio-caption b { font-size: 14px; }
 }
