@@ -958,9 +958,18 @@ export class Globe {
     this.grid.visible = this.opts.showGrid;
     this.cityPoints.visible = this.opts.showCities;
     this.camDist.value = this.camera.position.length();
-    // satellite view: fully on for the Holocene (last ~12,000 years), fading out by 30,000 years ago
-    const sat = this.opts.satellite ? Math.min(1, Math.max(0, (0.03 - this.curT) / (0.03 - 0.0117))) : 0;
+    // Detailed terrain (real elevation, today's positions) for the last ~500,000 years, while
+    // plates have moved only a few km; today's satellite colours only for the last ~200 years
+    // (earlier: natural colours with that era's sea level and ice - no modern cities)
+    const clamp01 = (x: number) => Math.min(1, Math.max(0, x));
+    const sat = this.opts.satellite ? clamp01((0.6 - this.curT) / 0.3) : 0;
     this.detail.opacity = sat;
+    this.detail.imagery = clamp01((0.0003 - this.curT) / 0.0002);
+    if (this.lastClimate) {
+      this.detail.seaLevel = this.lastClimate.seaLevel;
+      this.detail.iceN = this.lastClimate.iceNorth;
+      this.detail.iceS = this.lastClimate.iceSouth;
+    }
     this.camera.updateMatrixWorld();
     this.detail.update(this.camera, this.container.clientHeight);
     // today's coastline outlines are only a rough guide; hide them under real imagery

@@ -27,6 +27,8 @@ void main(){
   if (a <= 0.001) { gl_Position = vec4(2.0, 2.0, 2.0, 1.0); gl_PointSize = 0.0; return; }
   vec3 p = qrot(texelFetch(uRot, ivec2(int(aSeries + 0.5), 0), 0), normalize(position));
   vec3 w = vec3(p.x, p.z, -p.y) * ${R};
+  // drawn on top of everything (including 3D terrain), so hide sites beyond the horizon here
+  if (dot(w, cameraPosition) <= dot(w, w)) { gl_Position = vec4(2.0, 2.0, 2.0, 1.0); gl_PointSize = 0.0; return; }
   gl_Position = projectionMatrix * modelViewMatrix * vec4(w, 1.0);
   // a little bigger when zoomed in, but capped so close-ups are not covered in dots
   float zoom = clamp(2.6 / max(uCamDist - 0.6, 0.15), 0.8, 1.5);
@@ -99,10 +101,11 @@ export class FossilLayer {
         uniforms: this.uniforms,
         transparent: true,
         depthWrite: false,
+        depthTest: false,
       }),
     );
     this.points.frustumCulled = false;
-    this.points.renderOrder = 2;
+    this.points.renderOrder = 100; // after the terrain tiles
   }
 
   setTime(t: number, viewSpan: number) {

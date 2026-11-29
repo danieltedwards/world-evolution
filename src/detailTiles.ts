@@ -48,12 +48,37 @@ uniform vec2 uTexel; // elevation texel size in this tile's uv
 uniform float uMetersPerUv;
 uniform vec3 uSun;
 uniform float uOpacity;
+uniform float uImagery; // 1 = today's satellite colours, 0 = natural colours for the past
+uniform float uSeaLevel; // metres relative to today
+uniform float uIceN, uIceS; // latitude where ice sheets begin
 in vec2 vUv;
 in vec3 vN;
 in float vH;
 out vec4 outColor;
 void main(){
-  vec3 c = texture(uMap, vUv).rgb;
+  vec3 sat = texture(uMap, vUv).rgb;
+  // natural landscape (no cities or farms) for the past: climate by latitude, rock and snow
+  // with height, that era's sea level (exposed shelves) and ice
+  vec3 n0 = normalize(vN);
+  float lat = degrees(asin(clamp(n0.y, -1.0, 1.0)));
+  float a = abs(lat);
+  float hh = vH - uSeaLevel;
+  vec3 veg = mix(vec3(0.17, 0.36, 0.15), vec3(0.74, 0.62, 0.41), smoothstep(12.0, 22.0, a));
+  veg = mix(veg, vec3(0.30, 0.45, 0.22), smoothstep(30.0, 40.0, a));
+  veg = mix(veg, vec3(0.27, 0.36, 0.26), smoothstep(50.0, 58.0, a));
+  veg = mix(veg, vec3(0.55, 0.54, 0.47), smoothstep(63.0, 70.0, a));
+  vec3 land = veg;
+  land = mix(land, vec3(0.47, 0.42, 0.37), smoothstep(1500.0, 3000.0, hh) * 0.85);
+  float snowLine = mix(4800.0, 900.0, smoothstep(25.0, 70.0, a));
+  land = mix(land, vec3(0.94, 0.95, 0.97), smoothstep(snowLine, snowLine + 600.0, hh));
+  float iceLim = lat >= 0.0 ? uIceN : uIceS;
+  land = mix(land, vec3(0.94, 0.96, 1.0), smoothstep(iceLim - 0.8, iceLim + 0.8, a));
+  float depth = -hh;
+  vec3 water = mix(vec3(0.22, 0.58, 0.68), vec3(0.09, 0.33, 0.52), smoothstep(0.0, 200.0, depth));
+  water = mix(water, vec3(0.03, 0.15, 0.32), smoothstep(200.0, 3000.0, depth));
+  float shore = max(fwidth(hh), 1.0);
+  vec3 natural = mix(water, land, smoothstep(-shore, shore, hh));
+  vec3 c = mix(natural, sat, uImagery);
   // hillshade from the elevation gradient (light from the north-west)
   vec2 euv = uElevRect.xy + vUv * uElevRect.zw;
   vec2 d = uTexel * uElevRect.zw;
@@ -63,7 +88,7 @@ void main(){
   vec3 nrm = normalize(vec3(-ex / step.x, -ey / step.y, 1.0 / 1.8));
   vec3 L = normalize(vec3(-1.0, 1.0, 1.2));
   float shade = clamp(dot(nrm, L) / L.z, 0.45, 1.5);
-  if (vH > 0.0) c *= mix(1.0, shade, 0.85);
+  if (hh > 0.0) c *= mix(1.0, shade, 0.85);
   float diff = max(dot(normalize(vN), uSun), 0.0);
   c *= 0.45 + 0.75 * diff;
   outColor = vec4(c, uOpacity);
@@ -102,12 +127,16 @@ export class DetailTiles {
   private flat: THREE.DataTexture; // zero elevation, for tiles without elevation yet
   private materials = new Set<THREE.ShaderMaterial>();
   opacity = 0;
+  imagery = 1;
+  seaLevel = 0;
+  iceN = 90;
+  iceS = 90;
   exaggeration = 1.6;
 
   constructor(private sun: THREE.Vector3) {
     this.flat = new THREE.DataTexture(new Uint16Array([0]), 1, 1, THREE.RedFormat, THREE.HalfFloatType);
     this.flat.needsUpdate = true;
-    this.group.renderOrder = 1;
+    // (no group render order: three.js would sort the whole group after the fossils otherwise)
   }
 
   private get(z: number, x: number, y: number): Tile {
@@ -275,6 +304,10 @@ export class DetailTiles {
         uExag: { value: this.exaggeration },
         uSun: { value: this.sun },
         uOpacity: { value: 1 },
+        uImagery: { value: 1 },
+        uSeaLevel: { value: 0 },
+        uIceN: { value: 90 },
+        uIceS: { value: 90 },
       },
     });
     // finer tiles draw in front of the coarser tile underneath them
@@ -348,6 +381,10 @@ export class DetailTiles {
       (mat.uniforms.uElevRect.value as THREE.Vector4).copy(e.rect);
       (mat.uniforms.uTexel.value as THREE.Vector2).set(1 / (e.size * e.rect.z), 1 / (e.size * e.rect.w));
       mat.uniforms.uOpacity.value = this.opacity;
+      mat.uniforms.uImagery.value = this.imagery;
+      mat.uniforms.uSeaLevel.value = this.seaLevel;
+      mat.uniforms.uIceN.value = this.iceN;
+      mat.uniforms.uIceS.value = this.iceS;
       mat.uniforms.uExag.value = this.exaggeration;
       mat.depthWrite = this.opacity > 0.98;
       m.renderOrder = 1 + t.z; // coarse first, fine last
