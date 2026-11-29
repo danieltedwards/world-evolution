@@ -382,6 +382,7 @@ async function main() {
     el.onchange = () => (globe.opts[key] = el.checked);
   };
   opt("opt-follow", "follow");
+  opt("opt-satellite", "satellite");
   globe.onUserRotate = () => {
     // dragging frees the camera so you can look around; a story keeps playing
     // (and re-centres at its next chapter, or via the Re-centre button)
@@ -412,6 +413,7 @@ async function main() {
     <li><b>Terrain &amp; ancient coastlines</b>: Scotese, C. R. &amp; Wright, N. (2018). PALEOMAP Paleodigital Elevation Models (PaleoDEMS) for the Phanerozoic. <a href="https://doi.org/10.5281/zenodo.5460860" target="_blank" rel="noopener">doi:10.5281/zenodo.5460860</a> (CC BY 4.0).</li>
     <li><b>Place close-ups</b>: NOAA ETOPO1 1 arc-minute global relief (Amante &amp; Eakins 2009, <a href="https://doi.org/10.7289/V5C8276M" target="_blank" rel="noopener">doi:10.7289/V5C8276M</a>). Photos from Wikimedia Commons, credited on each photo.</li>
     <li><b>Fossils &amp; diversity</b>: The Paleobiology Database (<a href="https://paleobiodb.org" target="_blank" rel="noopener">paleobiodb.org</a>, CC BY 4.0) — fossil occurrences grouped into sites, and range-through animal genus counts per stage.</li>
+    <li><b>Today's satellite view</b>: <a href="https://s2maps.eu" target="_blank" rel="noopener">Sentinel-2 cloudless</a> by EOX IT Services GmbH (contains modified Copernicus Sentinel data 2020), CC BY-NC-SA 4.0. Elevation: <a href="https://registry.opendata.aws/terrain-tiles/" target="_blank" rel="noopener">AWS Terrain Tiles</a> (Mapzen; SRTM, GMTED, ETOPO1 and others).</li>
     <li><b>Ice volume</b>: Lisiecki, L. E. &amp; Raymo, M. E. (2005). A Pliocene–Pleistocene stack of 57 globally distributed benthic δ¹⁸O records. Paleoceanography 20, PA1003.</li>
     <li><b>Geologic time scale</b>: International Commission on Stratigraphy, International Chronostratigraphic Chart v2023/09.</li>`;
 

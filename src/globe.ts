@@ -4,6 +4,7 @@ import type { Climate } from "./climate";
 import { EarthData, Terrain, Tiles, latLonToXyz, rotate } from "./data";
 import { Landmark, Place, landmarkState } from "./places";
 import { FossilLayer } from "./fossilLayer";
+import { DetailTiles } from "./detailTiles";
 import type { Fossils } from "./data";
 
 // Data vectors are geocentric (x: 0°E, y: 90°E, z: north pole).
@@ -286,6 +287,7 @@ function placeholder2D() {
 }
 
 export interface GlobeOptions {
+  satellite: boolean;
   follow: boolean;
   showCities: boolean;
   showPresent: boolean;
@@ -311,6 +313,8 @@ export class Globe {
   private labelLayer: HTMLDivElement;
   private sunDir = new THREE.Vector3();
   private camDist = { value: 3.6 };
+  private coastLines!: THREE.LineSegments;
+  detail!: DetailTiles;
   private placeLayer!: HTMLDivElement;
   private pins: { el: HTMLButtonElement; series: number; xyz: [number, number, number]; crustAge: number }[] = [];
   private landmarks: { el: HTMLDivElement; series: number; xyz: [number, number, number]; lm: Landmark }[] = [];
@@ -325,7 +329,7 @@ export class Globe {
   onTap: (x: number, y: number, pointerType: string) => void = () => {};
   fossils: FossilLayer | null = null;
   private spin: THREE.Vector3 | null = null; // momentum after release
-  opts: GlobeOptions = { follow: true, showCities: true, showPresent: false, showGrid: true, autoRotate: false };
+  opts: GlobeOptions = { satellite: true, follow: true, showCities: true, showPresent: false, showGrid: true, autoRotate: false };
 
   constructor(private container: HTMLElement, private data: EarthData) {
     this.renderer = new THREE.WebGLRenderer({ antialias: true });
@@ -534,6 +538,11 @@ export class Globe {
     this.ghost = new THREE.LineSegments(lineGeo, makeLineMat(1, R_LINES + 0.001));
     lines.frustumCulled = this.ghost.frustumCulled = false;
     this.scene.add(lines, this.ghost);
+    this.coastLines = lines;
+
+    // real satellite imagery + elevation, streamed for today's Earth
+    this.detail = new DetailTiles(this.sunDir);
+    this.scene.add(this.detail.group);
 
     this.grid = this.makeGrid();
     this.scene.add(this.grid);
@@ -949,6 +958,13 @@ export class Globe {
     this.grid.visible = this.opts.showGrid;
     this.cityPoints.visible = this.opts.showCities;
     this.camDist.value = this.camera.position.length();
+    // satellite view: fully on for the Holocene (last ~12,000 years), fading out by 30,000 years ago
+    const sat = this.opts.satellite ? Math.min(1, Math.max(0, (0.03 - this.curT) / (0.03 - 0.0117))) : 0;
+    this.detail.opacity = sat;
+    this.camera.updateMatrixWorld();
+    this.detail.update(this.camera, this.container.clientHeight);
+    // today's coastline outlines are only a rough guide; hide them under real imagery
+    (this.coastLines.material as THREE.ShaderMaterial).uniforms.uOpacity.value = 1 - sat;
     this.renderer.render(this.scene, this.camera);
     this.updateLabels();
     this.updatePlaceLabels();
