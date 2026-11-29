@@ -514,3 +514,6 @@ dialog a { color: #9cc9ff; }
   .dio-caption { top: calc(70px + var(--st)); left: 12px; right: 12px; max-width: none; padding: 8px 12px; font-size: 12px; }
   .dio-caption b { font-size: 14px; }
 }
+
+#music-btn[aria-pressed="true"], .dio-music[aria-pressed="true"] { background: var(--accent); color: #1a1405; border-color: transparent; }
+.dio-music[aria-pressed="true"] { background: #f2a65a; }

@@ -11,6 +11,7 @@ import { FossilCard } from "./fossilCard";
 import { Diorama } from "./diorama";
 import { DIORAMAS } from "./dioramas";
 import { PRESENT_YEAR } from "./places";
+import { Music } from "./music";
 import { Globe } from "./globe";
 import { Timeline } from "./timeline";
 
@@ -88,9 +89,49 @@ async function main() {
   });
 
   const fossilCard = new FossilCard();
+
+  // ------------------------------------------------------------------ music
+  const music = new Music();
+  const musicBtns = () => document.querySelectorAll<HTMLElement>("#music-btn, .dio-music");
+  const showMusic = () =>
+    musicBtns().forEach((b) => {
+      b.setAttribute("aria-pressed", String(music.on));
+      b.textContent = music.on ? "♪ Music on" : "♪ Music";
+    });
+  const pref = (() => {
+    try {
+      return localStorage.getItem("music") === "on";
+    } catch {
+      return false;
+    }
+  })();
+  const toggleMusic = () => {
+    music.toggle();
+    try {
+      localStorage.setItem("music", music.on ? "on" : "off");
+    } catch {
+      /* storage unavailable */
+    }
+    showMusic();
+  };
+  document.addEventListener("click", (ev) => {
+    if ((ev.target as HTMLElement).closest("#music-btn, .dio-music")) toggleMusic();
+  });
+  // browsers only allow sound after a tap: resume a saved "on" at the first one
+  if (pref) {
+    const resume = (ev: Event) => {
+      if (!(ev.target as HTMLElement).closest?.("#music-btn, .dio-music") && !music.on) {
+        music.toggle();
+        showMusic();
+      }
+      window.removeEventListener("pointerdown", resume, true);
+    };
+    window.addEventListener("pointerdown", resume, true);
+  }
   const diorama = new Diorama();
   if (location.search.includes("debug")) Object.assign(window, { __d: diorama });
   diorama.onClose = (year) => {
+    music.setTime(Math.max(0, (PRESENT_YEAR - year) / 1e6));
     // back on the globe at the year you left the model
     const ma = Math.max(0, (PRESENT_YEAR - year) / 1e6);
     timeline.setView(Math.max(ma * 3, 4e-4), 0);
@@ -203,6 +244,8 @@ async function main() {
       if (story) pauseStory(true);
       // open at the globe's current year if it falls inside the diorama's range
       diorama.open(def, PRESENT_YEAR - t * 1e6);
+      music.setMood("diorama");
+      showMusic();
     },
     recentre: (p) => {
       globe.focusPlace(p, true);
@@ -594,6 +637,7 @@ async function main() {
       globe.setState(t, rotations, climateAt(t, data.lr04, m.maxTime));
       updateInfo();
       placeCard.update(t);
+      if (!diorama.isOpen) music.setTime(t);
       saveHash();
     }
     updateRate();

@@ -141,6 +141,7 @@ export class Diorama {
             <option value="4">Slow</option><option value="12" selected>Normal</option><option value="35">Fast</option>
           </select>
           <span class="dio-rate"></span>
+          <button class="dio-music" aria-pressed="false" title="Background music">♪ Music</button>
           <span class="dio-legend"><i class="real"></i>Real buildings <i class="est"></i>Estimated <i class="lost"></i>Lost landmarks</span>
         </div>
         <div class="dio-track">
