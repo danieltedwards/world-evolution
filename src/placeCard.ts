@@ -51,9 +51,16 @@ export class PlaceCard {
     this.active = -1;
     this.photoKey = "";
     this.el.style.setProperty("--unit", "#ffd36b");
+    this.el.classList.remove("collapsed");
     this.el.innerHTML = `
+      <div class="card-mini">
+        <div class="mini-text"><b>${esc(p.name)}</b><span class="mini-sub"></span></div>
+        <button data-act="expand" class="mini-btn">Show ▴</button>
+        <button class="card-close" data-act="close" aria-label="Close">✕</button>
+      </div>
       <div class="card-head">
         <nav class="card-crumbs"><span>Places</span></nav>
+        <button class="card-min" data-act="collapse" aria-label="Minimise">Minimise ▾</button>
         <button class="card-close" data-act="close" aria-label="Close">✕</button>
       </div>
       <h2><span class="card-swatch"></span>${esc(p.name)} <small>${esc(p.subtitle)}</small></h2>
@@ -89,6 +96,8 @@ export class PlaceCard {
     if (idx !== this.active || force) {
       this.active = idx;
       this.el.querySelectorAll(".chapters li").forEach((li, i) => li.classList.toggle("now", i === idx));
+      const sub = this.el.querySelector(".mini-sub");
+      if (sub) sub.textContent = idx >= 0 ? `${p.chapters[idx].title} · ${formatTime(p.chapters[idx].t, false)}` : formatTime(t, false);
       // photo: the active chapter's, else the place's first
       let key = "";
       for (let i = idx; i >= 0 && !key; i--) key = p.chapters[i].photo && this.credits[p.chapters[i].photo!] ? p.chapters[i].photo! : "";
@@ -132,6 +141,11 @@ export class PlaceCard {
     fig.hidden = false;
   }
 
+  /** Shrink to a one-line caption strip (while playing) or expand again. */
+  collapse(on: boolean) {
+    if (!this.el.hidden) this.el.classList.toggle("collapsed", on);
+  }
+
   /** Scroll the active chapter into view (used while the story plays). */
   reveal(i: number) {
     this.el.querySelectorAll(".chapters li")[i]?.scrollIntoView({ block: "nearest", behavior: "smooth" });
@@ -154,6 +168,8 @@ export class PlaceCard {
     }
     switch (b.dataset.act) {
       case "close": this.close(); break;
+      case "collapse": this.collapse(true); break;
+      case "expand": this.collapse(false); break;
       case "story": this.actions.playStory(p); break;
       case "fly": this.actions.flyTo(p); break;
     }
