@@ -314,7 +314,7 @@ export class Globe {
   private placeLayer!: HTMLDivElement;
   private pins: { el: HTMLButtonElement; series: number; xyz: [number, number, number]; crustAge: number }[] = [];
   private landmarks: { el: HTMLDivElement; series: number; xyz: [number, number, number]; lm: Landmark }[] = [];
-  private focus: { series: number; xyz: [number, number, number]; fly: boolean; dist: number; zoom?: boolean } | null = null;
+  private focus: { id: string; series: number; xyz: [number, number, number]; fly: boolean; dist: number; userZoomed?: boolean } | null = null;
   private curT = 0;
   private featCentroid: Float32Array; // per land feature: present-day centroid xyz * area
   private followTarget = new THREE.Vector3();
@@ -349,6 +349,10 @@ export class Globe {
     // with a little momentum when you let go. OrbitControls only handles zoom (wheel / pinch).
     // A drag also hands the camera back to the user (stops follow / place lock); a tap picks.
     this.controls.enableRotate = false;
+    // with rotation off, OrbitControls only starts for wheel / pinch zooms: the user's zoom wins
+    this.controls.addEventListener("start", () => {
+      if (this.focus) this.focus.userZoomed = true;
+    });
     {
       const el = this.renderer.domElement;
       const active = new Set<number>();
@@ -786,8 +790,9 @@ export class Globe {
     }
   }
 
-  /** Fly to a place and keep it centred as its plate moves; null releases the camera. */
-  focusPlace(p: Place | null) {
+  /** Fly to a place and keep it centred as its plate moves; null releases the camera.
+   *  keepDistance: turn toward it without changing the zoom. */
+  focusPlace(p: Place | null, keepDistance = false) {
     if (!p) {
       this.focus = null;
       this.controls.minDistance = 1.02;
@@ -795,20 +800,17 @@ export class Globe {
     }
     const a = this.data.manifest.places?.find((x) => x.id === p.id);
     if (!a) return;
-    this.focus = { series: a.series, xyz: latLonToXyz(p.lat, p.lon), fly: true, dist: 1.0 + p.tileDeg * 0.022 };
+    const dist = keepDistance ? this.camera.position.length() : 1.0 + p.tileDeg * 0.022;
+    this.focus = { id: p.id, series: a.series, xyz: latLonToXyz(p.lat, p.lon), fly: true, dist };
     this.controls.minDistance = 1.004;
-  }
-
-  /** While locked on a place, ease the camera to this distance (e.g. zoom out for deep time). */
-  setFocusDistance(d: number) {
-    if (this.focus) {
-      this.focus.dist = d;
-      this.focus.zoom = true;
-    }
   }
 
   get focused() {
     return this.focus !== null;
+  }
+
+  get focusedId() {
+    return this.focus?.id ?? null;
   }
 
   private updateTerrain(t: number, cl: Climate) {
@@ -892,15 +894,11 @@ export class Globe {
       if (f.fly) {
         // fly in, then lock on
         cur.lerp(target, 1 - Math.exp(-dt * 2.2)).normalize();
-        d += (f.dist - d) * (1 - Math.exp(-dt * 1.8));
-        if (Math.abs(d - f.dist) < 0.003 && cur.dot(target) > 0.9999) f.fly = false;
+        if (!f.userZoomed) d += (f.dist - d) * (1 - Math.exp(-dt * 1.8));
+        if ((f.userZoomed || Math.abs(d - f.dist) < 0.003) && cur.dot(target) > 0.9999) f.fly = false;
       } else {
         // locked: the camera rides exactly with the place as its plate moves
         cur.copy(target);
-        if (f.zoom) {
-          d += (f.dist - d) * (1 - Math.exp(-dt * 1.5));
-          if (Math.abs(d - f.dist) < 0.002) f.zoom = false;
-        }
       }
       this.camera.position.copy(cur.multiplyScalar(d));
     } else if (this.spin) {

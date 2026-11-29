@@ -3,13 +3,13 @@ Build assets for the featured Places (src/places.json):
 
   * High-resolution present-day terrain tiles around each place from NOAA ETOPO1
     (1 arc-minute, ~1.8 km), via the CoastWatch ERDDAP subsetting service.
-  * One photo per entry, taken from the lead image of the given Wikipedia article,
-    only if it is hosted on Wikimedia Commons under a free licence. Author and licence
+  * Photos: either a hand-picked Wikimedia Commons file ("file") or the lead image of a
+    Wikipedia article ("wiki"), only if it is under a free licence. Author and licence
     are recorded for the in-app credits.
 
 Output:
   public/data/tiles.json + tiles.bin   (uint8 tiles, same sqrt encoding as terrain, max 9000 m)
-  public/places/<key>.jpg              (800 px wide)
+  public/places/<key>.jpg              (up to 1280 px wide)
   public/places/credits.json
 
 ETOPO1: Amante, C. & Eakins, B.W. (2009), NOAA NGDC, doi:10.7289/V5C8276M
@@ -100,22 +100,30 @@ def build_photos() -> None:
     for p in PLACES:
         for ph in p["photos"]:
             key = ph["key"]
-            if key in credits and (IMG / f"{key}.jpg").exists():
+            done = key in credits and (IMG / f"{key}.jpg").exists()
+            # re-fetch older 800 px downloads, and photos whose chosen file changed
+            if done and credits[key].get("width", 0) >= 1000 and (not ph.get("file") or credits[key]["file"] == ph["file"].removeprefix("File:")):
                 continue
-            print(f"  photo {key} <- {ph['wiki']}")
-            try:
-                summ = json.loads(get("https://en.wikipedia.org/api/rest_v1/page/summary/" + ph["wiki"]))
-            except Exception as e:
-                print(f"    could not read the article ({e}); skipped")
-                continue
-            src = (summ.get("originalimage") or summ.get("thumbnail") or {}).get("source", "")
-            m = re.search(r"/commons/(?:thumb/)?[0-9a-f]/[0-9a-f]{2}/([^/?]+)", src)
-            if not m:
-                print("    no Commons lead image; skipped")
-                continue
-            fname = urllib.parse.unquote(m.group(1))
+            if ph.get("file"):
+                # a hand-picked Wikimedia Commons file
+                fname = ph["file"].removeprefix("File:")
+                print(f"  photo {key} <- {fname}")
+            else:
+                # the lead image of a Wikipedia article
+                print(f"  photo {key} <- article {ph['wiki']}")
+                try:
+                    summ = json.loads(get("https://en.wikipedia.org/api/rest_v1/page/summary/" + ph["wiki"]))
+                except Exception as e:
+                    print(f"    could not read the article ({e}); skipped")
+                    continue
+                src = (summ.get("originalimage") or summ.get("thumbnail") or {}).get("source", "")
+                m = re.search(r"/commons/(?:thumb/)?[0-9a-f]/[0-9a-f]{2}/([^/?]+)", src)
+                if not m:
+                    print("    no Commons lead image; skipped")
+                    continue
+                fname = urllib.parse.unquote(m.group(1))
             q = ("https://commons.wikimedia.org/w/api.php?action=query&format=json&prop=imageinfo"
-                 "&iiprop=url|extmetadata&iiurlwidth=800&titles=" + urllib.parse.quote("File:" + fname))
+                 "&iiprop=url|extmetadata&iiurlwidth=1280&titles=" + urllib.parse.quote("File:" + fname))
             pages = json.loads(get(q))["query"]["pages"]
             info = next(iter(pages.values())).get("imageinfo", [{}])[0]
             meta = info.get("extmetadata", {})
@@ -124,8 +132,8 @@ def build_photos() -> None:
                 print(f"    licence '{lic}' not free; skipped")
                 continue
             img = Image.open(io.BytesIO(get(info["thumburl"]))).convert("RGB")
-            if img.width > 800:
-                img = img.resize((800, round(img.height * 800 / img.width)), Image.LANCZOS)
+            if img.width > 1280:
+                img = img.resize((1280, round(img.height * 1280 / img.width)), Image.LANCZOS)
             img.save(IMG / f"{key}.jpg", quality=82, optimize=True, progressive=True)
             credits[key] = {
                 "file": fname,

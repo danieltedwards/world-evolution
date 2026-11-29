@@ -105,21 +105,22 @@ async function main() {
     s.to = c.t;
     s.t0 = now;
     const decades = Math.abs(Math.log10((s.from + 1e-4) / (s.to + 1e-4)));
-    s.dur = Math.abs(s.from - s.to) < 1e-6 ? 600 : Math.min(8000, 2500 + 1200 * decades);
+    // gentle: a few seconds per factor of ten in time, so continents glide rather than lurch
+    s.dur = Math.abs(s.from - s.to) < 1e-6 ? 600 : Math.min(11000, 3500 + 1800 * decades);
     timeline.setView(Math.min(EARTH_AGE, Math.max(s.from, s.to, 4e-4) * 1.6), 0);
     placeCard.reveal(s.i);
-    // deep-time chapters: pull back to watch the continent drift; recent ones: close in on the place
-    const close = 1 + s.p.tileDeg * 0.022;
-    globe.setFocusDistance(c.t >= 20 ? 2.3 : c.t >= 0.5 ? 1.6 : close);
+    if (!s.once) placeCard.showCaption(c, 0);
   };
   const stopStory = () => {
     story = null;
+    placeCard.hideCaption();
     placeCard.setStoryPlaying(false);
     refreshPlayButton();
   };
   const startStory = (p: Place, i = 0, once = false) => {
     setPlaying(false);
-    globe.focusPlace(p);
+    // already looking at this place: keep the view (and the user's zoom) exactly as it is
+    if (globe.focusedId !== p.id) globe.focusPlace(p, true);
     story = { p, i, once, phase: "travel", from: t, to: t, t0: 0, dur: 0, holdEnd: 0, pausedAt: 0 };
     travelTo(story, performance.now());
     placeCard.setStoryPlaying(!once);
@@ -137,6 +138,7 @@ async function main() {
       story.pausedAt = 0;
     }
     placeCard.setStoryPlaying(!story.pausedAt && !story.once);
+    placeCard.pauseCaption(!!story.pausedAt);
     refreshPlayButton();
   };
   const stepStory = (now: number) => {
@@ -152,16 +154,7 @@ async function main() {
         s.phase = "hold";
         s.holdEnd = now + CHAPTER_HOLD;
         timeline.setView(Math.min(EARTH_AGE, Math.max(s.to * 3, 4e-4)), 0);
-        const c = s.p.chapters[s.i];
-        if (!s.once) {
-          showHtmlToast(
-            `<span>${formatTime(c.t, false)} · ${s.p.name}</span><b>${c.title}</b><p>${c.text}</p>` +
-              `<div class="toast-actions"><button data-act="story-next">Next ›</button><button data-act="story-pause">❚❚ Pause</button><button data-act="show-panel">Show panel</button></div>` +
-              `<div class="hold-bar"><i style="animation: hold ${CHAPTER_HOLD}ms linear forwards"></i></div>`,
-            CHAPTER_HOLD,
-            true,
-          );
-        }
+        if (!s.once) placeCard.showCaption(s.p.chapters[s.i], CHAPTER_HOLD);
       }
     } else if (now >= s.holdEnd) {
       if (s.once || s.i + 1 >= s.p.chapters.length) return stopStory();
@@ -179,6 +172,12 @@ async function main() {
       startStory(p);
     },
     flyTo: (p) => globe.focusPlace(p),
+    next: () => {
+      if (story) {
+        if (story.phase === "travel") story.t0 = -1e9; // finish the trip now
+        else story.holdEnd = 0;
+      }
+    },
     closed: () => {
       stopStory();
       globe.focusPlace(null);

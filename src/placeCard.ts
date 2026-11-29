@@ -15,6 +15,7 @@ export interface PlaceActions {
   chapter(p: Place, c: Chapter): void;
   playStory(p: Place): void;
   flyTo(p: Place): void;
+  next(): void;
   closed(): void;
 }
 
@@ -54,9 +55,16 @@ export class PlaceCard {
     this.el.classList.remove("collapsed");
     this.el.innerHTML = `
       <div class="card-mini">
-        <div class="mini-text"><b>${esc(p.name)}</b><span class="mini-sub"></span></div>
-        <button data-act="expand" class="mini-btn">Show ▴</button>
-        <button class="card-close" data-act="close" aria-label="Close">✕</button>
+        <div class="mini-row">
+          <div class="mini-text"><b>${esc(p.name)}</b><span class="mini-sub"></span></div>
+          <button data-act="expand" class="mini-btn">Show ▴</button>
+          <button class="card-close" data-act="close" aria-label="Close">✕</button>
+        </div>
+        <div class="mini-caption" hidden>
+          <p class="mini-chapter"></p>
+          <div class="mini-actions"><button data-act="next">Next ›</button><button data-act="story" class="mini-pause">❚❚ Pause</button></div>
+          <div class="hold-bar"><i></i></div>
+        </div>
       </div>
       <div class="card-head">
         <nav class="card-crumbs"><span>Places</span></nav>
@@ -64,7 +72,14 @@ export class PlaceCard {
         <button class="card-close" data-act="close" aria-label="Close">✕</button>
       </div>
       <h2><span class="card-swatch"></span>${esc(p.name)} <small>${esc(p.subtitle)}</small></h2>
-      <figure class="place-photo" hidden><img alt="" loading="lazy" /><figcaption></figcaption></figure>
+      <figure class="place-photo" hidden>
+        <button class="photo-open" data-act="photo" aria-label="Open photo full size"><img alt="" loading="lazy" /><span class="photo-zoom">⤢</span></button>
+        <figcaption></figcaption>
+      </figure>
+      <div class="photo-strip">${p.photos
+        .filter((ph) => this.credits[ph.key])
+        .map((ph) => `<button data-photo="${ph.key}" title="${esc(ph.caption)}"><img src="${this.imgBase}${ph.key}.jpg" alt="${esc(ph.caption)}" loading="lazy" /></button>`)
+        .join("")}</div>
       <div class="card-actions">
         <button data-act="story">▶ Play the story</button>
         <button data-act="fly">Fly there</button>
@@ -136,9 +151,84 @@ export class PlaceCard {
     img.alt = caption;
     img.width = cr.width;
     img.height = cr.height;
+    this.el.querySelectorAll<HTMLElement>(".photo-strip button").forEach((b) => b.classList.toggle("on", b.dataset.photo === key));
     fig.querySelector("figcaption")!.innerHTML =
       `${esc(caption)} <span class="credit">Photo: ${esc(cr.artist.slice(0, 80))}, <a href="${esc(cr.licenseUrl || cr.source)}" target="_blank" rel="noopener">${esc(cr.license)}</a>, via <a href="${esc(cr.source)}" target="_blank" rel="noopener">Wikimedia Commons</a></span>`;
     fig.hidden = false;
+  }
+
+  /** Full-screen photo viewer with credit and a link to the original; arrows step through the place's photos. */
+  private openLightbox(key: string) {
+    const p = this.place;
+    if (!p) return;
+    const keys = p.photos.map((ph) => ph.key).filter((k) => this.credits[k]);
+    let i = Math.max(0, keys.indexOf(key));
+    let box = document.getElementById("lightbox");
+    if (!box) {
+      box = document.createElement("div");
+      box.id = "lightbox";
+      box.setAttribute("role", "dialog");
+      box.setAttribute("aria-modal", "true");
+      document.body.appendChild(box);
+    }
+    const lb = box;
+    const render = () => {
+      const k = keys[i];
+      const cr = this.credits[k];
+      const cap = p.photos.find((ph) => ph.key === k)?.caption ?? "";
+      lb.innerHTML = `
+        <button class="lb-close" data-lb="close" aria-label="Close">✕</button>
+        ${keys.length > 1 ? `<button class="lb-prev" data-lb="prev" aria-label="Previous photo">‹</button><button class="lb-next" data-lb="next" aria-label="Next photo">›</button>` : ""}
+        <figure><img src="${this.imgBase}${k}.jpg" alt="${esc(cap)}" />
+          <figcaption><b>${esc(cap)}</b>
+            <span>Photo: ${esc(cr.artist.slice(0, 120))} · <a href="${esc(cr.licenseUrl || cr.source)}" target="_blank" rel="noopener">${esc(cr.license)}</a> ·
+            <a href="${esc(cr.source)}" target="_blank" rel="noopener">View original on Wikimedia Commons ↗</a></span>
+            <span class="lb-count">${i + 1} / ${keys.length}</span>
+          </figcaption></figure>`;
+    };
+    render();
+    lb.hidden = false;
+    lb.onclick = (ev) => {
+      const t = ev.target as HTMLElement;
+      const act = t.closest<HTMLElement>("[data-lb]")?.dataset.lb;
+      if (act === "prev") { i = (i - 1 + keys.length) % keys.length; render(); }
+      else if (act === "next") { i = (i + 1) % keys.length; render(); }
+      else if (act === "close" || t === lb) lb.hidden = true;
+    };
+    const onKey = (ev: KeyboardEvent) => {
+      if (lb.hidden) return window.removeEventListener("keydown", onKey);
+      if (ev.key === "Escape") lb.hidden = true;
+      else if (ev.key === "ArrowLeft") { i = (i - 1 + keys.length) % keys.length; render(); }
+      else if (ev.key === "ArrowRight") { i = (i + 1) % keys.length; render(); }
+      else return;
+      ev.stopPropagation();
+    };
+    window.addEventListener("keydown", onKey, true);
+  }
+
+  /** Story caption inside the strip: chapter text, Next / Pause and a countdown (ms; 0 = travelling). */
+  showCaption(c: Chapter, ms: number) {
+    const cap = this.el.querySelector<HTMLElement>(".mini-caption");
+    if (!cap) return;
+    cap.hidden = false;
+    cap.querySelector(".mini-chapter")!.innerHTML = `<b>${esc(c.title)}</b> · <span>${formatTime(c.t, false)}</span><br>${esc(c.text)}`;
+    const bar = cap.querySelector<HTMLElement>(".hold-bar i")!;
+    bar.style.animation = "none";
+    void bar.offsetWidth; // restart the animation
+    bar.style.animation = ms ? `hold ${ms}ms linear forwards` : "none";
+    bar.style.transform = ms ? "" : "scaleX(0)";
+  }
+
+  hideCaption() {
+    const cap = this.el.querySelector<HTMLElement>(".mini-caption");
+    if (cap) cap.hidden = true;
+  }
+
+  pauseCaption(paused: boolean) {
+    const bar = this.el.querySelector<HTMLElement>(".mini-caption .hold-bar i");
+    if (bar) bar.style.animationPlayState = paused ? "paused" : "running";
+    const b = this.el.querySelector<HTMLElement>(".mini-pause");
+    if (b) b.textContent = paused ? "▶ Resume" : "❚❚ Pause";
   }
 
   /** Shrink to a one-line caption strip (while playing) or expand again. */
@@ -162,6 +252,10 @@ export class PlaceCard {
     const b = (ev.target as HTMLElement).closest("button");
     const p = this.place;
     if (!b || !p) return;
+    if (b.dataset.photo) {
+      this.showPhoto(b.dataset.photo);
+      return;
+    }
     if (b.dataset.ch) {
       this.actions.chapter(p, p.chapters[Number(b.dataset.ch)]);
       return;
@@ -170,6 +264,8 @@ export class PlaceCard {
       case "close": this.close(); break;
       case "collapse": this.collapse(true); break;
       case "expand": this.collapse(false); break;
+      case "next": this.actions.next(); break;
+      case "photo": this.openLightbox(this.photoKey); break;
       case "story": this.actions.playStory(p); break;
       case "fly": this.actions.flyTo(p); break;
     }
