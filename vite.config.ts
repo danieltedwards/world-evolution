@@ -4,4 +4,5 @@ import { defineConfig } from "vite";
 // (served from /world-evolution/) or any static host.
 export default defineConfig({
   base: "./",
+  build: { sourcemap: true },
 });
