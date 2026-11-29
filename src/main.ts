@@ -190,6 +190,13 @@ async function main() {
   $("loading").classList.add("done");
 }
 
+// Installable app + offline support (production builds only; some hosts don't allow service workers).
+if ("serviceWorker" in navigator && import.meta.env.PROD) {
+  window.addEventListener("load", () => {
+    navigator.serviceWorker.register("./sw.js").catch(() => {});
+  });
+}
+
 main().catch((err) => {
   console.error(err);
   $("loading").innerHTML = `<div>Failed to load: ${String(err)}</div>`;
