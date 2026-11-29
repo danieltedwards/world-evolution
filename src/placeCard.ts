@@ -1,15 +1,6 @@
 import { formatTime } from "./geotime";
 import { Chapter, Place, landmarkState } from "./places";
-
-export interface PhotoCredit {
-  file: string;
-  artist: string;
-  license: string;
-  licenseUrl: string;
-  source: string;
-  width: number;
-  height: number;
-}
+import { Photo, PhotoStore } from "./photos";
 
 export interface PlaceActions {
   chapter(p: Place, c: Chapter): void;
@@ -33,7 +24,7 @@ export class PlaceCard {
   private photoKey = "";
   storyPlaying = false;
 
-  constructor(private actions: PlaceActions, private credits: Record<string, PhotoCredit>, private imgBase: string) {
+  constructor(private actions: PlaceActions, private photos: PhotoStore) {
     this.el = document.createElement("aside");
     this.el.className = "panel-card place-card";
     this.el.hidden = true;
@@ -62,7 +53,7 @@ export class PlaceCard {
           <button class="card-close" data-act="close" aria-label="Close">✕</button>
         </div>
         <div class="mini-caption" hidden>
-          <p class="mini-chapter"></p>
+          <div class="mini-body"><button class="mini-photo" data-act="photo-ch" hidden><img alt="" /></button><p class="mini-chapter"></p></div>
           <div class="mini-actions"><button data-act="next">Next ›</button><button data-act="story" class="mini-pause">❚❚ Pause</button><button data-act="recentre" class="mini-recentre" hidden>⌖ Re-centre</button></div>
           <div class="hold-bar"><i></i></div>
         </div>
@@ -78,8 +69,7 @@ export class PlaceCard {
         <figcaption></figcaption>
       </figure>
       <div class="photo-strip">${p.photos
-        .filter((ph) => this.credits[ph.key])
-        .map((ph) => `<button data-photo="${ph.key}" title="${esc(ph.caption)}"><img src="${this.imgBase}${ph.key}.jpg" alt="${esc(ph.caption)}" loading="lazy" /></button>`)
+        .map((ph) => `<button data-photo="${ph.key}" title="${esc(ph.caption)}" hidden><img alt="${esc(ph.caption)}" /></button>`)
         .join("")}</div>
       <div class="card-actions">
         <button data-act="story">▶ Play the story</button>
@@ -93,7 +83,21 @@ export class PlaceCard {
     this.el.hidden = false;
     this.el.scrollTop = 0;
     this.update(t, true);
+    // load the place's photos (hosted, or live from Wikimedia on this device)
+    for (const def of p.photos) {
+      this.photos.load(def).then((ph) => {
+        if (this.place !== p) return;
+        const b = this.el.querySelector<HTMLElement>(`.photo-strip [data-photo="${def.key}"]`);
+        if (b && ph) {
+          b.querySelector("img")!.src = ph.src;
+          b.hidden = false;
+        }
+        this.update(this.lastT, true);
+      });
+    }
   }
+
+  private lastT = 0;
 
   setStoryPlaying(on: boolean) {
     this.storyPlaying = on;
@@ -103,6 +107,7 @@ export class PlaceCard {
 
   /** Highlight the chapter we're in, show its photo, and update landmark states. */
   update(t: number, force = false) {
+    this.lastT = t;
     const p = this.place;
     if (!p || this.el.hidden) return;
     let idx = -1;
@@ -116,9 +121,9 @@ export class PlaceCard {
       if (sub) sub.textContent = idx >= 0 ? `${p.chapters[idx].title} · ${formatTime(p.chapters[idx].t, false)}` : formatTime(t, false);
       // photo: the active chapter's, else the place's first
       let key = "";
-      for (let i = idx; i >= 0 && !key; i--) key = p.chapters[i].photo && this.credits[p.chapters[i].photo!] ? p.chapters[i].photo! : "";
-      if (!key) key = p.photos.find((ph) => this.credits[ph.key])?.key ?? "";
-      this.showPhoto(key);
+      for (let i = idx; i >= 0 && !key; i--) key = p.chapters[i].photo && this.photos.get(p.chapters[i].photo!) ? p.chapters[i].photo! : "";
+      if (!key) key = p.photos.find((ph) => this.photos.get(ph.key))?.key ?? "";
+      this.showPhoto(key, force);
     }
     const list = this.el.querySelector(".landmark-list");
     if (list) {
@@ -136,19 +141,19 @@ export class PlaceCard {
     }
   }
 
-  private showPhoto(key: string) {
-    if (key === this.photoKey) return;
+  private showPhoto(key: string, force = false) {
+    if (key === this.photoKey && !force) return;
     this.photoKey = key;
     const fig = this.el.querySelector<HTMLElement>(".place-photo");
     if (!fig) return;
-    const cr = this.credits[key];
+    const cr = this.photos.get(key);
     if (!cr) {
       fig.hidden = true;
       return;
     }
-    const caption = this.place?.photos.find((ph) => ph.key === key)?.caption ?? "";
+    const caption = cr.caption;
     const img = fig.querySelector("img")!;
-    img.src = `${this.imgBase}${key}.jpg`;
+    if (img.getAttribute("src") !== cr.src) img.src = cr.src;
     img.alt = caption;
     img.width = cr.width;
     img.height = cr.height;
@@ -159,10 +164,11 @@ export class PlaceCard {
   }
 
   /** Full-screen photo viewer with credit and a link to the original; arrows step through the place's photos. */
-  private openLightbox(key: string) {
+  openLightbox(key: string) {
     const p = this.place;
     if (!p) return;
-    const keys = p.photos.map((ph) => ph.key).filter((k) => this.credits[k]);
+    const keys = p.photos.map((ph) => ph.key).filter((k) => this.photos.get(k));
+    if (!keys.length) return;
     let i = Math.max(0, keys.indexOf(key));
     let box = document.getElementById("lightbox");
     if (!box) {
@@ -175,12 +181,12 @@ export class PlaceCard {
     const lb = box;
     const render = () => {
       const k = keys[i];
-      const cr = this.credits[k];
-      const cap = p.photos.find((ph) => ph.key === k)?.caption ?? "";
+      const cr = this.photos.get(k) as Photo;
+      const cap = cr.caption;
       lb.innerHTML = `
         <button class="lb-close" data-lb="close" aria-label="Close">✕</button>
         ${keys.length > 1 ? `<button class="lb-prev" data-lb="prev" aria-label="Previous photo">‹</button><button class="lb-next" data-lb="next" aria-label="Next photo">›</button>` : ""}
-        <figure><img src="${this.imgBase}${k}.jpg" alt="${esc(cap)}" />
+        <figure><img src="${esc(cr.full)}" alt="${esc(cap)}" />
           <figcaption><b>${esc(cap)}</b>
             <span>Photo: ${esc(cr.artist.slice(0, 120))} · <a href="${esc(cr.licenseUrl || cr.source)}" target="_blank" rel="noopener">${esc(cr.license)}</a> ·
             <a href="${esc(cr.source)}" target="_blank" rel="noopener">View original on Wikimedia Commons ↗</a></span>
@@ -213,6 +219,19 @@ export class PlaceCard {
     if (!cap) return;
     cap.hidden = false;
     cap.querySelector(".mini-chapter")!.innerHTML = `<b>${esc(c.title)}</b> · <span>${formatTime(c.t, false)}</span><br>${esc(c.text)}`;
+    // the chapter's picture, so you can see what the story is about (tap for full screen)
+    const pb = cap.querySelector<HTMLElement>(".mini-photo")!;
+    const def = c.photo ? this.place?.photos.find((ph) => ph.key === c.photo) : undefined;
+    pb.hidden = true;
+    if (def) {
+      this.photos.load(def).then((ph) => {
+        if (!ph || this.place?.photos !== this.place?.photos) return;
+        pb.dataset.key = ph.key;
+        pb.querySelector("img")!.src = ph.src;
+        pb.querySelector("img")!.alt = ph.caption;
+        pb.hidden = false;
+      });
+    }
     const bar = cap.querySelector<HTMLElement>(".hold-bar i")!;
     bar.style.animation = "none";
     void bar.offsetWidth; // restart the animation
@@ -273,6 +292,7 @@ export class PlaceCard {
       case "next": this.actions.next(); break;
       case "recentre": this.actions.recentre(p); this.setLocked(true); break;
       case "photo": this.openLightbox(this.photoKey); break;
+      case "photo-ch": if (b.dataset.key) this.openLightbox(b.dataset.key); break;
       case "story": this.actions.playStory(p); break;
       case "fly": this.actions.flyTo(p); break;
     }

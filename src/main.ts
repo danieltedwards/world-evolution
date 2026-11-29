@@ -2,7 +2,8 @@ import "./style.css";
 import { climateAt } from "./climate";
 import { Fossils, loadEarth, loadFossils, loadTerrain, loadTiles, sampleRotations } from "./data";
 import { PLACES, Place } from "./places";
-import { PhotoCredit, PlaceCard } from "./placeCard";
+import { PlaceCard } from "./placeCard";
+import { HostedCredit, PhotoStore } from "./photos";
 import { EVENTS, EarthEvent } from "./events";
 import { EARTH_AGE, SUPERCONTINENTS, UNITS, Unit, formatTick, formatTime, unitsAt } from "./geotime";
 import { PeriodCard } from "./periodCard";
@@ -83,7 +84,7 @@ async function main() {
 
   // ------------------------------------------------------------------ places
   const imgBase = import.meta.env.BASE_URL + "places/";
-  const credits: Record<string, PhotoCredit> = await fetch(imgBase + "credits.json")
+  const credits: Record<string, HostedCredit> = await fetch(imgBase + "credits.json")
     .then((r) => (r.ok ? r.json() : {}))
     .catch(() => ({}));
   // Story player: travel smoothly through time from chapter to chapter (camera locked on
@@ -195,7 +196,7 @@ async function main() {
       stopStory();
       globe.focusPlace(null);
     },
-  }, credits, imgBase);
+  }, new PhotoStore(credits, imgBase));
 
   const selectPlace = (p: Place) => {
     card.close();

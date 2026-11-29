@@ -1,4 +1,5 @@
 import PLACE_DEFS from "./places.json";
+import type { PhotoDef } from "./photos";
 
 // Featured places: a story from deep time to today, and landmarks that appear
 // when they were built. Times are in Ma (millions of years ago); human-era dates
@@ -31,7 +32,7 @@ export interface Place {
   lat: number;
   lon: number;
   tileDeg: number;
-  photos: { key: string; wiki: string; caption: string }[];
+  photos: PhotoDef[];
   chapters: Chapter[];
   landmarks: Landmark[];
 }

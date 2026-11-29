@@ -412,3 +412,10 @@ dialog a { color: #9cc9ff; }
 .lb-prev, .lb-next { top: 50%; width: 44px; height: 64px; font-size: 30px; transform: translateY(-50%); }
 .lb-prev { left: 8px; }
 .lb-next { right: 8px; }
+
+/* chapter photo in the story caption */
+.mini-body { display: flex; gap: 10px; align-items: flex-start; }
+.mini-photo { flex: none; padding: 0; border: 0; background: none; cursor: zoom-in; }
+.mini-photo[hidden] { display: none; }
+.mini-photo img { display: block; width: 112px; height: 84px; object-fit: cover; border-radius: 8px; }
+@media (max-width: 720px) { .mini-photo img { width: 96px; height: 72px; } }
