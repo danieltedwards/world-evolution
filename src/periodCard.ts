@@ -8,6 +8,8 @@ export interface CardActions {
   goTo(t: number): void;
   event(e: EarthEvent): void;
   closed(): void;
+  /** Fossil occurrences per life group within a unit (empty until fossils load). */
+  fossils?(u: Unit): { label: string; color: string; count: number }[];
 }
 
 /** Units that contain `u`, from the eon down (names de-duplicated: Hadean is an eon and an era). */
@@ -66,6 +68,8 @@ export class PeriodCard {
     const kids = childrenOf(u);
     const events = EVENTS.filter((e) => e.t <= u.start && e.t >= u.end);
     const levelName = ["Eon", "Era", "Period", "Epoch"][u.level];
+    const fos = (this.actions.fossils?.(u) ?? []).filter((f) => f.count > 0).sort((a, b) => b.count - a.count);
+    const fosMax = Math.max(1, ...fos.map((f) => f.count));
     const fact = (label: string, v?: string) => (v ? `<div><dt>${label}</dt><dd>${esc(v)}</dd></div>` : "");
 
     this.el.style.setProperty("--unit", u.color);
@@ -88,6 +92,9 @@ export class PeriodCard {
       ${kids.length ? `<h3>Subdivisions</h3><div class="card-chips">${kids
         .map((k) => `<button data-unit="${esc(k.name)}" data-level="${k.level}" style="--chip:${k.color}">${esc(k.name)}</button>`)
         .join("")}</div>` : ""}
+      ${fos.length ? `<h3>Fossil finds</h3><ul class="card-fossils">${fos
+        .map((f) => `<li><span>${esc(f.label)}</span><i style="--w:${Math.max(2, (f.count / fosMax) * 100)}%;--c:${f.color}"></i><b>${f.count.toLocaleString()}</b></li>`)
+        .join("")}</ul>` : ""}
       ${events.length ? `<h3>Key events</h3><ul class="card-events">${events
         .map((e) => `<li><button data-event="${EVENTS.indexOf(e)}"><i style="background:${KIND_COLORS[e.kind]}"></i><b>${esc(e.title)}</b><span>${formatTime(e.t, false)}</span></button></li>`)
         .join("")}</ul>` : ""}`;

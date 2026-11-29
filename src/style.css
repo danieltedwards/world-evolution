@@ -115,7 +115,7 @@ html, body {
 .tl-tip em { color: var(--muted); font-style: normal; font-size: 11px; }
 
 #toast {
-  position: fixed; left: calc(16px + var(--sl)); bottom: calc(236px + var(--sb));
+  position: fixed; left: calc(16px + var(--sl)); bottom: calc(var(--bar-h) + 28px + var(--sb));
   max-width: min(380px, calc(100vw - 32px));
   padding: 10px 14px; border-radius: 12px;
   background: var(--panel); border: 1px solid var(--border);
@@ -305,3 +305,23 @@ dialog a { color: #9cc9ff; }
 .landmark-list span { color: var(--muted); font-size: 12px; text-align: right; }
 .landmark-list li[data-state="building"] span { color: var(--accent); }
 .landmark-list li[data-state="built"] span { color: #9be39b; }
+
+/* ---------------------------------------------------------------- life */
+#life-legend { display: flex; flex-wrap: wrap; gap: 4px; max-width: 250px; margin: -2px 0 4px 22px; }
+#life-legend:empty { display: none; }
+.life-chip {
+  font: inherit; font-size: 11px; color: var(--text); cursor: pointer;
+  display: inline-flex; align-items: center; gap: 5px;
+  background: rgba(255,255,255,0.05); border: 1px solid var(--border); border-radius: 99px; padding: 2px 8px 2px 6px;
+}
+.life-chip i { width: 8px; height: 8px; border-radius: 50%; background: var(--c); }
+.life-chip span { color: var(--muted); font-variant-numeric: tabular-nums; }
+.life-chip[aria-pressed="false"] { opacity: 0.4; }
+.life-chip[aria-pressed="false"] i { background: transparent; border: 1px solid var(--c); }
+#toast .fossil-head { display: flex; align-items: center; gap: 6px; }
+#toast .fossil-head i { width: 10px; height: 10px; border-radius: 50%; background: var(--c); }
+#toast .src { display: block; margin-top: 4px; color: var(--muted); font-size: 11px; }
+.card-fossils { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; }
+.card-fossils li { display: grid; grid-template-columns: 110px 1fr 52px; gap: 8px; align-items: center; font-size: 12px; }
+.card-fossils i { height: 8px; width: var(--w); background: var(--c); border-radius: 4px; }
+.card-fossils b { text-align: right; font-weight: 500; color: var(--muted); font-variant-numeric: tabular-nums; }

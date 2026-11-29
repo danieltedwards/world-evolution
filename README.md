@@ -45,6 +45,7 @@ python pipeline/build_plates.py    # plate model -> public/data/earth.{json,bin}
 python pipeline/build_climate.py   # LR04 ice record -> public/data/lr04.json
 python pipeline/build_terrain.py   # PaleoDEMs re-projected onto the plates -> public/data/terrain.{json,bin}
 python pipeline/build_places.py    # place terrain tiles + Wikimedia photos -> public/data/tiles.*, public/places/
+python pipeline/build_fossils.py   # PBDB fossil sites + diversity curve -> public/data/fossils.*
 ```
 
 `build_plates.py` downloads the model from the GPlates model repository, triangulates
@@ -72,6 +73,7 @@ src/periodCard.ts  the period details card
 src/places.json    featured places (coordinates, terrain tile size, photos)
 src/places.ts      place stories and landmarks
 src/placeCard.ts   the place panel
+src/fossilLayer.ts fossil sites on the globe (GPU points, picking, counts)
 ```
 
 ## Data sources & credits
@@ -85,6 +87,7 @@ src/placeCard.ts   the place panel
 - **Place close-ups**: NOAA ETOPO1 1 arc-minute global relief (Amante & Eakins 2009),
   doi:10.7289/V5C8276M. Photos from Wikimedia Commons; author and licence are shown on each
   photo in the app and recorded in `public/places/credits.json`.
+- **Fossils & diversity**: The Paleobiology Database, https://paleobiodb.org (CC BY 4.0).
 - **Ice volume**: Lisiecki, L. E. & Raymo, M. E. (2005). *A Pliocene–Pleistocene stack of
   57 globally distributed benthic δ18O records.* Paleoceanography 20, PA1003.
 - **Geologic time scale**: International Commission on Stratigraphy, International
@@ -96,7 +99,8 @@ src/placeCard.ts   the place panel
 2. ✅ **Real geography** — ancient terrain, coastlines and seas (0–540 Ma), ice-age sea level
 3. ✅ **Timeline cards & Places** — tap a period for details; six featured places with stories,
    sharp local terrain and landmarks that appear when they were built
-4. **Life** — fossil occurrences from the Paleobiology Database, mass extinctions, the age of dinosaurs
+4. ✅ **Life** — 44,000 fossil sites in 13 groups that ride their plates and appear while they lived;
+   animal diversity curve on the timeline; fossil counts per period
 5. **Ice ages & early humans** — sea level and land bridges, human migration out of Africa
 6. **Civilisation** — borders, cities, population and landmarks (Wikidata) over the last 10,000 years
 7. **Polish** — guided tours, clickable landmarks, more detail when zoomed in

@@ -176,3 +176,43 @@ export async function loadTiles(): Promise<Tiles> {
   const data = new Uint8Array(buf);
   return { size: meta.size, boxes: meta.tiles, data };
 }
+
+export interface FossilGroup {
+  id: string;
+  label: string;
+  pbdb: string;
+  color: string;
+  occurrences: number;
+}
+
+export interface Fossils {
+  groups: FossilGroup[];
+  count: number;
+  pos: Float32Array; // [lat, lng] per site (present day)
+  age: Float32Array; // [max_ma, min_ma] per site
+  meta: Uint16Array; // [group, occurrences, plate series, formation string id + 1]
+  genus: Uint32Array; // up to 3 genus string ids + 1 per site (0 = none)
+  strings: string[];
+  countries: string[];
+  diversity: { max: number; min: number; genera: number }[];
+}
+
+/** Fossil sites from pipeline/build_fossils.py (Paleobiology Database). */
+export async function loadFossils(): Promise<Fossils> {
+  const base = import.meta.env.BASE_URL + "data/";
+  const meta = await fetch(base + "fossils.json").then((r) => r.json());
+  const res = await fetch(base + (import.meta.env.VITE_FOSSILS_BIN || "fossils.bin"));
+  const buf: ArrayBuffer = await res.arrayBuffer();
+  const b = meta.blocks as Record<string, [number, number]>;
+  return {
+    groups: meta.groups,
+    count: meta.count,
+    pos: new Float32Array(buf, b.pos[0], b.pos[1] / 4),
+    age: new Float32Array(buf, b.age[0], b.age[1] / 4),
+    meta: new Uint16Array(buf, b.meta[0], b.meta[1] / 2),
+    genus: new Uint32Array(buf, b.genus[0], b.genus[1] / 4),
+    strings: meta.strings,
+    countries: meta.countries,
+    diversity: meta.diversity,
+  };
+}

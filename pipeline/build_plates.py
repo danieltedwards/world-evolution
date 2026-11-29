@@ -309,7 +309,9 @@ def main() -> None:
         places.append({"id": pl["id"], "plateId": pid, "crustAge": 5000.0 if math.isinf(age) else float(age)})
 
     # rotations, deduplicated per identical series
-    plate_ids = sorted({f[0] for f in features} | {c["plateId"] for c in cities} | {p["plateId"] for p in places})
+    # every plate in the static polygons too, so anything placed on the globe (fossils, ...) can ride its plate
+    static_pids = {f.get_reconstruction_plate_id() for f in pygplates.FeatureCollection(files(d["StaticPolygons"], ".gpmlz")[0])}
+    plate_ids = sorted({f[0] for f in features} | {c["plateId"] for c in cities} | {p["plateId"] for p in places} | static_pids)
     times = np.arange(0, MAX_TIME + 1, TIME_STEP, dtype=np.float64)
     print(f"Sampling rotations for {len(plate_ids)} plates x {len(times)} times")
     series_blobs: list[bytes] = []
@@ -376,6 +378,7 @@ def main() -> None:
         "numFeatures": len(features),
         "cities": cities,
         "places": places,
+        "plateSeries": {str(k): v for k, v in sorted(plate_series.items())},
         "blocks": offsets,
     }
     (OUT / "earth.json").write_text(json.dumps(manifest, indent=1))

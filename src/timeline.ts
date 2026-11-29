@@ -11,7 +11,9 @@ const MIN_SPAN = 1e-5; // Ma (10 years)
 let AXIS_H = 18;
 let EVENT_Y = 22;
 let EVENT_H = 24;
-let BAND_Y = EVENT_Y + EVENT_H + 4;
+let DIV_Y = EVENT_Y + EVENT_H + 2;
+const DIV_H = 18; // animal-diversity sparkline row
+let BAND_Y = DIV_Y + DIV_H + 4;
 let BAND_H = 17;
 const BAND_GAP = 2;
 let MAIN_H = BAND_Y + 4 * (BAND_H + BAND_GAP) + 2;
@@ -22,7 +24,8 @@ function setLayout(compact: boolean) {
   AXIS_H = compact ? 20 : 18;
   EVENT_Y = AXIS_H + 4;
   EVENT_H = compact ? 28 : 24;
-  BAND_Y = EVENT_Y + EVENT_H + 4;
+  DIV_Y = EVENT_Y + EVENT_H + 2;
+  BAND_Y = DIV_Y + DIV_H + 4;
   BAND_H = compact ? 24 : 17;
   MAIN_H = BAND_Y + 4 * (BAND_H + BAND_GAP) + 2;
   OV_H = compact ? 28 : 24;
@@ -127,6 +130,20 @@ export class Timeline {
       }
     }
     this.dirty = true;
+  }
+
+  private diversity: { max: number; min: number; genera: number }[] = [];
+  private divPeak = 1;
+
+  /** Range-through genus counts per stage (Paleobiology Database). */
+  setDiversity(d: { max: number; min: number; genera: number }[]) {
+    this.diversity = d;
+    this.divPeak = Math.max(1, ...d.map((x) => x.genera));
+    this.dirty = true;
+  }
+
+  private diversityAt(t: number) {
+    return this.diversity.find((d) => t <= d.max && t >= d.min) ?? null;
   }
 
   select(u: Unit | null) {
@@ -277,6 +294,17 @@ export class Timeline {
   }
 
   private hover(x: number, y: number, cx: number, cy: number) {
+    if (y >= DIV_Y && y < DIV_Y + DIV_H && this.diversity.length) {
+      const d = this.diversityAt(this.tAt(x));
+      if (d) {
+        this.tip.innerHTML = `<b>${d.genera.toLocaleString()} animal genera</b><span>${formatTick(d.max)} – ${formatTick(d.min)}</span><p>Known from the fossil record in this stage. Dips mark mass extinctions.</p><em>Paleobiology Database</em>`;
+        this.tip.style.display = "block";
+        const r = this.tip.getBoundingClientRect();
+        this.tip.style.left = `${Math.min(window.innerWidth - r.width - 8, Math.max(8, cx - r.width / 2))}px`;
+        this.tip.style.top = `${cy - r.height - 14}px`;
+        return;
+      }
+    }
     const e = this.eventAt(x, y);
     const u = e ? null : this.unitAt(x, y);
     let html = "";
@@ -365,6 +393,41 @@ export class Timeline {
           g.fillText(u.name, cx - tw / 2, y + BAND_H / 2 + 0.5);
         }
       }
+    }
+
+    // animal diversity through time (filled sparkline, scaled to the all-time peak)
+    if (this.diversity.length) {
+      g.save();
+      g.fillStyle = "rgba(255,255,255,0.04)";
+      g.fillRect(0, DIV_Y, w, DIV_H);
+      g.beginPath();
+      g.moveTo(0, DIV_Y + DIV_H);
+      let started = false;
+      for (const d of this.diversity) {
+        if (d.min > this.start || d.max < this.end) continue;
+        const x0 = Math.max(0, this.x(d.max)), x1 = Math.min(w, this.x(d.min));
+        const y = DIV_Y + DIV_H - (d.genera / this.divPeak) * (DIV_H - 2);
+        if (!started) {
+          g.lineTo(x0, DIV_Y + DIV_H);
+          started = true;
+        }
+        g.lineTo(x0, y);
+        g.lineTo(x1, y);
+      }
+      if (started) {
+        const last = this.diversity.find((d) => d.min <= this.end) ?? this.diversity[this.diversity.length - 1];
+        g.lineTo(Math.min(w, this.x(Math.max(last.min, this.end))), DIV_Y + DIV_H);
+        g.closePath();
+        g.fillStyle = "rgba(122, 214, 122, 0.45)";
+        g.fill();
+        g.strokeStyle = "rgba(160, 240, 160, 0.9)";
+        g.lineWidth = 1;
+        g.stroke();
+      }
+      g.fillStyle = "rgba(230,236,245,0.7)";
+      g.font = "10px system-ui, sans-serif";
+      g.fillText("Animal genera", 4, DIV_Y + 7);
+      g.restore();
     }
 
     // events

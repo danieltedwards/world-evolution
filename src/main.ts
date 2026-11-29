@@ -1,6 +1,6 @@
 import "./style.css";
 import { climateAt } from "./climate";
-import { loadEarth, loadTerrain, loadTiles, sampleRotations } from "./data";
+import { Fossils, loadEarth, loadFossils, loadTerrain, loadTiles, sampleRotations } from "./data";
 import { PLACES, Place } from "./places";
 import { PhotoCredit, PlaceCard } from "./placeCard";
 import { EVENTS, EarthEvent } from "./events";
@@ -26,6 +26,8 @@ async function main() {
   const data = await loadEarth((f) => ($("load-pct").textContent = `${Math.round(f * 100)}%`));
   const m = data.manifest;
   const globe = new Globe($("globe"), data);
+  // debugging/testing handle, only with ?debug in the URL
+  if (location.search.includes("debug")) Object.assign(window, { __g: globe });
   const rotations = new Float32Array(m.numSeries * 4);
   // terrain streams in after the globe is up, then fades in
   loadTerrain()
@@ -69,6 +71,12 @@ async function main() {
       showToast(e);
     },
     closed: () => timeline.select(null),
+    fossils: (u) => {
+      const f = globe.fossils;
+      if (!f) return [];
+      const counts = f.countsBetween(u.start, u.end);
+      return f.data.groups.map((g, i) => ({ label: g.label, color: g.color, count: counts[i] }));
+    },
   });
 
   // ------------------------------------------------------------------ places
@@ -124,7 +132,6 @@ async function main() {
     $<HTMLInputElement>("opt-follow").checked = false;
     globe.focusPlace(p);
     placeCard.open(p, t);
-    if (import.meta.env.DEV || location.search.includes("debug")) (window as unknown as Record<string, unknown>).__globe = globe;
   };
   globe.setPlaces(PLACES, selectPlace);
 
@@ -144,6 +151,60 @@ async function main() {
   const mo = new MutationObserver(() => requestAnimationFrame(recenter));
   document.querySelectorAll(".panel-card").forEach((e) => mo.observe(e, { attributes: true, attributeFilter: ["hidden"] }));
   window.addEventListener("resize", () => requestAnimationFrame(recenter));
+  // ------------------------------------------------------------------ life: fossil sites
+  const legend = $("life-legend");
+  let fossilMask: boolean[] = [];
+  const buildLegend = (f: Fossils) => {
+    fossilMask = f.groups.map(() => true);
+    legend.innerHTML = f.groups
+      .map((g, i) => `<button class="life-chip" data-g="${i}" aria-pressed="true" style="--c:${g.color}" title="${g.label} (PBDB: ${g.pbdb.replace(/\^/g, " excluding ")})"><i></i>${g.label} <span></span></button>`)
+      .join("");
+  };
+  legend.addEventListener("click", (ev) => {
+    const b = (ev.target as HTMLElement).closest<HTMLElement>("[data-g]");
+    if (!b || !globe.fossils) return;
+    const i = Number(b.dataset.g);
+    fossilMask[i] = !fossilMask[i];
+    b.setAttribute("aria-pressed", String(fossilMask[i]));
+    globe.fossils.setMask(fossilMask);
+  });
+  let lastCounts = 0;
+  const updateLegendCounts = (now: number) => {
+    const f = globe.fossils;
+    if (!f || now - lastCounts < 250) return;
+    lastCounts = now;
+    const c = f.countsNow();
+    legend.querySelectorAll<HTMLElement>("[data-g] span").forEach((el, i) => (el.textContent = c[i] ? c[i].toLocaleString() : ""));
+  };
+  const fossilsBox = $<HTMLInputElement>("opt-fossils");
+  fossilsBox.onchange = () => {
+    if (globe.fossils) globe.fossils.points.visible = fossilsBox.checked;
+    legend.hidden = !fossilsBox.checked;
+  };
+  loadFossils()
+    .then((f) => {
+      globe.setFossils(f);
+      timeline.setDiversity(f.diversity);
+      buildLegend(f);
+      fossilsBox.onchange?.(new Event("change"));
+      lastTimeKey = NaN;
+    })
+    .catch((err) => console.warn("Fossils unavailable:", err));
+
+  globe.onTap = (x, y, type) => {
+    const i = globe.pickFossil(x, y, type === "touch" ? 26 : 14);
+    if (i < 0 || !globe.fossils) return;
+    const d = globe.fossils.describe(i);
+    const where = [d.formation && `${d.formation} Formation`.replace(/ Formation Formation$/, " Formation"), d.country].filter(Boolean).join(" · ");
+    showHtmlToast(
+      `<span class="fossil-head" style="--c:${d.group.color}"><i></i>${d.group.label}</span>` +
+        `<b>${d.genera.length ? d.genera.map((g) => `<em>${g}</em>`).join(", ") : "Unidentified genus"}</b>` +
+        `<p>${formatTick(d.max)} – ${formatTick(d.min)} · ${d.count.toLocaleString()} fossil find${d.count === 1 ? "" : "s"} here${where ? ` · ${where}` : ""}</p>` +
+        `<span class="src">Source: Paleobiology Database</span>`,
+      9000,
+    );
+  };
+
   loadTiles()
     .then((tl) => globe.setTiles(tl))
     .catch((err) => console.warn("Place tiles unavailable:", err));
@@ -242,6 +303,7 @@ async function main() {
     <li><b>Plate model</b>: ${m.citation}. Distributed by <a href="https://www.earthbyte.org" target="_blank" rel="noopener">EarthByte</a> / <a href="https://www.gplates.org" target="_blank" rel="noopener">GPlates</a>.</li>
     <li><b>Terrain &amp; ancient coastlines</b>: Scotese, C. R. &amp; Wright, N. (2018). PALEOMAP Paleodigital Elevation Models (PaleoDEMS) for the Phanerozoic. <a href="https://doi.org/10.5281/zenodo.5460860" target="_blank" rel="noopener">doi:10.5281/zenodo.5460860</a> (CC BY 4.0).</li>
     <li><b>Place close-ups</b>: NOAA ETOPO1 1 arc-minute global relief (Amante &amp; Eakins 2009, <a href="https://doi.org/10.7289/V5C8276M" target="_blank" rel="noopener">doi:10.7289/V5C8276M</a>). Photos from Wikimedia Commons, credited on each photo.</li>
+    <li><b>Fossils &amp; diversity</b>: The Paleobiology Database (<a href="https://paleobiodb.org" target="_blank" rel="noopener">paleobiodb.org</a>, CC BY 4.0) — fossil occurrences grouped into sites, and range-through animal genus counts per stage.</li>
     <li><b>Ice volume</b>: Lisiecki, L. E. &amp; Raymo, M. E. (2005). A Pliocene–Pleistocene stack of 57 globally distributed benthic δ¹⁸O records. Paleoceanography 20, PA1003.</li>
     <li><b>Geologic time scale</b>: International Commission on Stratigraphy, International Chronostratigraphic Chart v2023/09.</li>`;
 
@@ -259,6 +321,12 @@ async function main() {
   // ------------------------------------------------------------------ toast
   const toast = $("toast");
   let toastTimer = 0;
+  function showHtmlToast(html: string, ms = 6000) {
+    toast.innerHTML = html;
+    toast.classList.add("show");
+    clearTimeout(toastTimer);
+    toastTimer = window.setTimeout(() => toast.classList.remove("show"), ms);
+  }
   function showToast(e: EarthEvent) {
     toast.innerHTML = `<span>${formatTime(e.t, false)}</span><b>${e.title}</b><p>${e.text}</p>`;
     toast.classList.add("show");
@@ -329,6 +397,8 @@ async function main() {
       }
     }
     timeline.frame(now);
+    globe.fossils?.setTime(t, timeline.span);
+    updateLegendCounts(now);
     const viewKey = `${timeline.start},${timeline.end}`;
     if (viewKey !== lastViewKey) {
       lastViewKey = viewKey;
