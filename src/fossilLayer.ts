@@ -179,6 +179,8 @@ export class FossilLayer {
       country: d.countries[i] ?? "",
       max: d.age[i * 2],
       min: d.age[i * 2 + 1],
+      lat: d.pos[i * 2],
+      lng: d.pos[i * 2 + 1],
     };
   }
 }

@@ -7,6 +7,7 @@ import { HostedCredit, PhotoStore } from "./photos";
 import { EVENTS, EarthEvent } from "./events";
 import { EARTH_AGE, SUPERCONTINENTS, UNITS, Unit, formatTick, formatTime, unitsAt } from "./geotime";
 import { PeriodCard } from "./periodCard";
+import { FossilCard } from "./fossilCard";
 import { Globe } from "./globe";
 import { Timeline } from "./timeline";
 
@@ -48,6 +49,7 @@ async function main() {
     },
     onUnit: (u) => {
       placeCard.close();
+      fossilCard.close();
       card.open(u);
     },
   });
@@ -81,6 +83,8 @@ async function main() {
       return f.data.groups.map((g, i) => ({ label: g.label, color: g.color, count: counts[i] }));
     },
   });
+
+  const fossilCard = new FossilCard();
 
   // ------------------------------------------------------------------ places
   const imgBase = import.meta.env.BASE_URL + "places/";
@@ -200,6 +204,7 @@ async function main() {
 
   const selectPlace = (p: Place) => {
     card.close();
+    fossilCard.close();
     placesMenu.hidden = true;
     globe.opts.follow = false;
     $<HTMLInputElement>("opt-follow").checked = false;
@@ -277,15 +282,10 @@ async function main() {
   globe.onTap = (x, y, type) => {
     const i = globe.pickFossil(x, y, type === "touch" ? 26 : 14);
     if (i < 0 || !globe.fossils) return;
-    const d = globe.fossils.describe(i);
-    const where = [d.formation && `${d.formation} Formation`.replace(/ Formation Formation$/, " Formation"), d.country].filter(Boolean).join(" · ");
-    showHtmlToast(
-      `<span class="fossil-head" style="--c:${d.group.color}"><i></i>${d.group.label}</span>` +
-        `<b>${d.genera.length ? d.genera.map((g) => `<em>${g}</em>`).join(", ") : "Unidentified genus"}</b>` +
-        `<p>${formatTick(d.max)} – ${formatTick(d.min)} · ${d.count.toLocaleString()} fossil find${d.count === 1 ? "" : "s"} here${where ? ` · ${where}` : ""}</p>` +
-        `<span class="src">Source: Paleobiology Database</span>`,
-      9000,
-    );
+    // full details for this site: live from the Paleobiology Database and Wikipedia
+    card.close();
+    placeCard.collapse(true);
+    fossilCard.open(globe.fossils.describe(i));
   };
 
   loadTiles()
@@ -317,6 +317,7 @@ async function main() {
   });
   const openUnit = (u: Unit) => {
     placeCard.close();
+    fossilCard.close();
     timeline.select(u);
     card.open(u);
   };
@@ -351,6 +352,7 @@ async function main() {
       // panels shrink to a caption strip so the globe stays visible; "Show" brings them back
       placeCard.collapse(true);
       card.collapse(true);
+      fossilCard.collapse(true);
       if (t <= Math.max(until, timeline.end + timeline.span * 0.001)) setTime(timeline.start);
     }
     refreshPlayButton();

@@ -419,3 +419,22 @@ dialog a { color: #9cc9ff; }
 .mini-photo[hidden] { display: none; }
 .mini-photo img { display: block; width: 112px; height: 84px; object-fit: cover; border-radius: 8px; }
 @media (max-width: 720px) { .mini-photo img { width: 96px; height: 72px; } }
+
+/* ---------------------------------------------------------------- fossil card */
+.fossil-card h2 i { font-weight: 650; }
+.fossil-wiki { display: grid; grid-template-columns: auto 1fr; gap: 12px; margin: 12px 0 6px; font-size: 13px; line-height: 1.5; }
+.fossil-wiki:empty { display: none; }
+.fossil-wiki img { width: 110px; height: 110px; object-fit: cover; border-radius: 10px; background: #111; }
+.fossil-wiki p { margin: 4px 0; }
+.fossil-wiki .loading { grid-column: 1 / -1; }
+.fossil-wiki a, .fossil-found a, .fossil-refs a, .fossil-src a { color: #9cc9ff; }
+.fossil-note { font-size: 12px; color: var(--muted); margin: 8px 0 0; }
+.fossil-found { display: grid; gap: 8px; font-size: 13px; }
+.fossil-found .fam b { font-size: 12px; color: var(--muted); font-weight: 600; }
+.fossil-found ul { list-style: none; margin: 2px 0 0; padding: 0; display: flex; flex-wrap: wrap; gap: 4px 12px; }
+.fossil-found a { text-decoration: none; }
+.fossil-found span { color: var(--muted); font-size: 11px; }
+.fossil-refs ol { margin: 0; padding-left: 18px; font-size: 12px; line-height: 1.45; display: grid; gap: 6px; color: var(--text); }
+.loading { color: var(--muted); font-size: 12px; margin: 0; }
+.fossil-src { font-size: 11px; color: var(--muted); margin-top: 14px; }
+@media (max-width: 720px) { .fossil-wiki img { width: 84px; height: 84px; } }
