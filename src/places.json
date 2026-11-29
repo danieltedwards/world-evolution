@@ -3,61 +3,240 @@
     "id": "agra",
     "name": "Agra",
     "subtitle": "Uttar Pradesh, India",
-    "lat": 27.175, "lon": 78.042, "tileDeg": 4,
+    "lat": 27.175,
+    "lon": 78.042,
+    "tileDeg": 4,
     "photos": [
-      { "key": "agra-taj", "wiki": "Taj_Mahal", "caption": "The Taj Mahal" },
-      { "key": "agra-fort", "wiki": "Agra_Fort", "caption": "Agra Fort" }
+      {
+        "key": "agra-taj",
+        "wiki": "Taj_Mahal",
+        "caption": "The Taj Mahal"
+      },
+      {
+        "key": "agra-shahjahan",
+        "file": "Shah Jahan op de pauwentroon.jpg",
+        "caption": "Shah Jahan, who built the Taj Mahal, on the Peacock Throne (Mughal painting)"
+      },
+      {
+        "key": "agra-fort",
+        "wiki": "Agra_Fort",
+        "caption": "Agra Fort, rebuilt in red sandstone by Akbar"
+      },
+      {
+        "key": "agra-akbar",
+        "file": "Jahangir with portrait of Akbar.jpg",
+        "caption": "Emperor Jahangir holding a portrait of his father Akbar (Mughal painting)"
+      },
+      {
+        "key": "agra-yamuna",
+        "file": "Yamuna River beside the Taj Mahal in Agra 01.jpg",
+        "caption": "The Yamuna river at Agra, flowing across the flat Ganges plain"
+      },
+      {
+        "key": "agra-himalaya",
+        "file": "Himalayas.jpg",
+        "caption": "The Himalaya from space, raised by India's collision with Asia"
+      },
+      {
+        "key": "agra-deccan",
+        "file": "Upper Cretaceous Lameta Formation and Deccan Traps (GeoDIL number - 78).jpg",
+        "caption": "Deccan Traps lava flows on top of Late Cretaceous rocks, central India"
+      }
     ]
   },
   {
     "id": "giza",
     "name": "Giza",
     "subtitle": "Cairo, Egypt",
-    "lat": 29.976, "lon": 31.133, "tileDeg": 4,
+    "lat": 29.976,
+    "lon": 31.133,
+    "tileDeg": 4,
     "photos": [
-      { "key": "giza-pyramid", "wiki": "Great_Pyramid_of_Giza", "caption": "The Great Pyramid of Giza" },
-      { "key": "giza-nummulites", "wiki": "Nummulite", "caption": "Nummulite fossils, the coin-shaped shells in Giza's limestone" }
+      {
+        "key": "giza-pyramid",
+        "wiki": "Great_Pyramid_of_Giza",
+        "caption": "The Great Pyramid of Giza"
+      },
+      {
+        "key": "giza-sphinx",
+        "file": "Great Sphinx (أبو الهول).jpg",
+        "caption": "The Great Sphinx, carved from the bedrock beside Khafre's causeway"
+      },
+      {
+        "key": "giza-nummulites",
+        "wiki": "Nummulite",
+        "caption": "Nummulites: coin-shaped shells of sea creatures that make up Giza's limestone"
+      },
+      {
+        "key": "giza-nile",
+        "file": "ISS035-E-007148 Nile - Sinai - Dead Sea - Wide Angle View.jpg",
+        "caption": "The Nile valley and delta seen from the International Space Station"
+      },
+      {
+        "key": "giza-sahara",
+        "file": "Fondazione Passaré V31 360.jpg",
+        "caption": "Prehistoric rock art of cattle from the time of the 'Green Sahara'"
+      },
+      {
+        "key": "giza-cairo",
+        "file": "Cairo - Islamic district - Al Azhar Mosque and University.JPG",
+        "caption": "Al-Azhar Mosque, founded with Fatimid Cairo in 970"
+      }
     ]
   },
   {
     "id": "rome",
     "name": "Rome",
     "subtitle": "Lazio, Italy",
-    "lat": 41.893, "lon": 12.483, "tileDeg": 3,
+    "lat": 41.893,
+    "lon": 12.483,
+    "tileDeg": 3,
     "photos": [
-      { "key": "rome-colosseum", "wiki": "Colosseum", "caption": "The Colosseum" },
-      { "key": "rome-pantheon", "wiki": "Pantheon,_Rome", "caption": "The Pantheon" }
+      {
+        "key": "rome-colosseum",
+        "wiki": "Colosseum",
+        "caption": "The Colosseum"
+      },
+      {
+        "key": "rome-pantheon",
+        "wiki": "Pantheon,_Rome",
+        "caption": "The Pantheon"
+      },
+      {
+        "key": "rome-forum",
+        "file": "Roman Forum looking East panorama.jpg",
+        "caption": "The Roman Forum, centre of public life in ancient Rome"
+      },
+      {
+        "key": "rome-stpeters",
+        "file": "Basilica di San Pietro in Vaticano September 2015-1a.jpg",
+        "caption": "St Peter's Basilica"
+      },
+      {
+        "key": "rome-albano",
+        "wiki": "Lake_Albano",
+        "caption": "Lake Albano, a crater lake of the Alban Hills volcano"
+      },
+      {
+        "key": "rome-apennines",
+        "file": "Gran Sasso mountain Corno Grande.jpg",
+        "caption": "Corno Grande (Gran Sasso), the highest peak of the Apennines"
+      }
     ]
   },
   {
     "id": "grand-canyon",
     "name": "Grand Canyon",
     "subtitle": "Arizona, United States",
-    "lat": 36.10, "lon": -112.11, "tileDeg": 2.5,
+    "lat": 36.1,
+    "lon": -112.11,
+    "tileDeg": 2.5,
     "photos": [
-      { "key": "gc-canyon", "wiki": "Grand_Canyon", "caption": "The Grand Canyon" },
-      { "key": "gc-vishnu", "wiki": "Vishnu_Basement_Rocks", "caption": "Vishnu Basement Rocks at the canyon floor" }
+      {
+        "key": "gc-canyon",
+        "wiki": "Grand_Canyon",
+        "caption": "The Grand Canyon"
+      },
+      {
+        "key": "gc-vishnu",
+        "wiki": "Vishnu_Basement_Rocks",
+        "caption": "Vishnu Basement Rocks at the canyon floor, about 1.75 billion years old"
+      },
+      {
+        "key": "gc-unconformity",
+        "wiki": "Great_Unconformity",
+        "caption": "The Great Unconformity: a gap of over a billion years in the rock record"
+      },
+      {
+        "key": "gc-redwall",
+        "wiki": "Redwall_Limestone",
+        "caption": "The Redwall Limestone cliff, laid down in a shallow tropical sea"
+      },
+      {
+        "key": "gc-coconino",
+        "wiki": "Coconino_Sandstone",
+        "caption": "Coconino Sandstone: fossil sand dunes from Pangaea's deserts"
+      },
+      {
+        "key": "gc-kaibab",
+        "wiki": "Kaibab_Limestone",
+        "caption": "Kaibab Limestone, the rock of the canyon rim"
+      }
     ]
   },
   {
     "id": "everest",
     "name": "Mount Everest",
     "subtitle": "Nepal and Tibet (China)",
-    "lat": 27.988, "lon": 86.925, "tileDeg": 3,
+    "lat": 27.988,
+    "lon": 86.925,
+    "tileDeg": 3,
     "photos": [
-      { "key": "everest-peak", "wiki": "Mount_Everest", "caption": "Mount Everest" },
-      { "key": "everest-qomolangma", "wiki": "Trilobite", "caption": "A trilobite, typical of the Ordovician seas whose limestone now caps Everest" }
+      {
+        "key": "everest-peak",
+        "wiki": "Mount_Everest",
+        "caption": "Mount Everest"
+      },
+      {
+        "key": "everest-seabed",
+        "wiki": "Crinoid",
+        "caption": "Crinoids ('sea lilies'), animals of the warm seas whose limestone now caps Everest"
+      },
+      {
+        "key": "everest-himalaya",
+        "file": "Himalayas.jpg",
+        "caption": "The Himalaya from space, raised by India's collision with Asia"
+      },
+      {
+        "key": "everest-tengboche",
+        "wiki": "Tengboche_Monastery",
+        "caption": "Tengboche Monastery on the trail to Everest"
+      }
     ]
   },
   {
     "id": "mexico-city",
     "name": "Mexico City",
     "subtitle": "Valley of Mexico",
-    "lat": 19.433, "lon": -99.133, "tileDeg": 3,
+    "lat": 19.433,
+    "lon": -99.133,
+    "tileDeg": 3,
     "photos": [
-      { "key": "mx-teotihuacan", "wiki": "Teotihuacan", "caption": "Teotihuacan, the Avenue of the Dead and Pyramid of the Sun" },
-      { "key": "mx-tenochtitlan", "wiki": "Tenochtitlan", "caption": "Tenochtitlan, the Aztec island capital (a modern digital reconstruction)" },
-      { "key": "mx-chicxulub", "wiki": "Chicxulub_crater", "caption": "The Chicxulub crater, Yucatán" }
+      {
+        "key": "mx-teotihuacan",
+        "wiki": "Teotihuacan",
+        "caption": "Teotihuacan: the Avenue of the Dead and the Pyramid of the Sun"
+      },
+      {
+        "key": "mx-tenochtitlan",
+        "wiki": "Tenochtitlan",
+        "caption": "Tenochtitlan, the Aztec island capital (a modern digital reconstruction)"
+      },
+      {
+        "key": "mx-templo",
+        "wiki": "Templo_Mayor",
+        "caption": "Ruins of the Templo Mayor, the great temple of Tenochtitlan"
+      },
+      {
+        "key": "mx-texcoco",
+        "wiki": "Lake_Texcoco",
+        "caption": "The lakes of the Valley of Mexico around 1519"
+      },
+      {
+        "key": "mx-popo",
+        "wiki": "Popocatépetl",
+        "caption": "Popocatépetl, one of the volcanoes ringing the valley"
+      },
+      {
+        "key": "mx-cathedral",
+        "wiki": "Mexico_City_Metropolitan_Cathedral",
+        "caption": "The Metropolitan Cathedral, visibly tilted as the old lakebed sinks"
+      },
+      {
+        "key": "mx-chicxulub",
+        "wiki": "Chicxulub_crater",
+        "caption": "The buried Chicxulub crater, Yucatán (map)"
+      }
     ]
   }
 ]

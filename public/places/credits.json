@@ -5,8 +5,8 @@
   "license": "CC BY-SA 4.0",
   "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0",
   "source": "https://commons.wikimedia.org/wiki/File:Taj_Mahal_(Edited).jpeg",
-  "width": 800,
-  "height": 526
+  "width": 1280,
+  "height": 842
  },
  "agra-fort": {
   "file": "Agra_Fort_2.jpg",
@@ -79,15 +79,6 @@
   "source": "https://commons.wikimedia.org/wiki/File:Mt._Everest_from_Gokyo_Ri_November_5,_2012.jpg",
   "width": 800,
   "height": 533
- },
- "everest-qomolangma": {
-  "file": "Trilobita_Diversity.png",
-  "artist": "PaleoNeolitic (montage creator)",
-  "license": "CC BY 4.0",
-  "licenseUrl": "https://creativecommons.org/licenses/by/4.0",
-  "source": "https://commons.wikimedia.org/wiki/File:Trilobita_Diversity.png",
-  "width": 800,
-  "height": 477
  },
  "mx-teotihuacan": {
   "file": "ZA77_Teotihuacán_edo_de_mex_Herberto_de_la_rosa.jpg",

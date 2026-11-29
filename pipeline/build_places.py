@@ -122,7 +122,8 @@ def build_photos() -> None:
                     print("    no Commons lead image; skipped")
                     continue
                 fname = urllib.parse.unquote(m.group(1))
-            q = ("https://commons.wikimedia.org/w/api.php?action=query&format=json&prop=imageinfo"
+            # en.wikipedia.org serves Commons file info too (shared file repository)
+            q = ("https://en.wikipedia.org/w/api.php?action=query&format=json&prop=imageinfo"
                  "&iiprop=url|extmetadata&iiurlwidth=1280&titles=" + urllib.parse.quote("File:" + fname))
             pages = json.loads(get(q))["query"]["pages"]
             info = next(iter(pages.values())).get("imageinfo", [{}])[0]
