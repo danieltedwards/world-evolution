@@ -88,7 +88,33 @@ async function main() {
     },
   });
 
-  const fossilCard = new FossilCard();
+  const fossilCard = new FossilCard({
+    goToTime: (st) => {
+      const mid = (st.max + st.min) / 2;
+      timeline.setView(Math.min(EARTH_AGE, Math.max(st.max * 1.6, mid + 30)), Math.max(0, st.min - Math.max(20, mid * 0.6)));
+      setTime(mid, true);
+    },
+    flyTo: (st) => {
+      if (!globe.fossils) return;
+      globe.flyTo(globe.fossils.worldPos(st.index, rotations), 0.012);
+    },
+    onlyGroup: (st) => {
+      fossilMask = fossilMask.map((_, i) => i === st.groupIndex);
+      globe.fossils?.setMask(fossilMask);
+      legend.querySelectorAll<HTMLElement>("[data-g]").forEach((b, i) => b.setAttribute("aria-pressed", String(fossilMask[i])));
+    },
+    openPeriod: (u) => openUnit(u),
+    openSite: (i) => openFossil(i),
+    nearby: (st) => (globe.fossils ? globe.fossils.nearby(st.index, 500).map((n) => ({ site: globe.fossils!.describe(n.i), km: n.km })) : []),
+    closed: () => globe.fossils?.select(-1),
+  });
+  const openFossil = (i: number) => {
+    if (!globe.fossils) return;
+    const at = globe.fossilScreen(i) ?? [window.innerWidth / 2, window.innerHeight / 2];
+    const r = $("globe").getBoundingClientRect();
+    globe.fossils.select(i);
+    fossilCard.open(globe.fossils.describe(i), [at[0] + r.left, at[1] + r.top]);
+  };
 
   // ------------------------------------------------------------------ music
   const music = new Music();
@@ -306,7 +332,7 @@ async function main() {
   let fossilMask: boolean[] = [];
   const buildLegend = (f: Fossils) => {
     fossilMask = f.groups.map(() => true);
-    legend.innerHTML = f.groups
+    legend.innerHTML = `<p class="legend-note">Bubble colour = geological period · ring = life group</p>` + f.groups
       .map((g, i) => `<button class="life-chip" data-g="${i}" aria-pressed="true" style="--c:${g.color}" title="${g.label} (PBDB: ${g.pbdb.replace(/\^/g, " excluding ")})"><i></i>${g.label} <span></span></button>`)
       .join("");
   };
@@ -347,7 +373,7 @@ async function main() {
     // full details for this site: live from the Paleobiology Database and Wikipedia
     card.close();
     placeCard.collapse(true);
-    fossilCard.open(globe.fossils.describe(i));
+    openFossil(i);
   };
 
   loadTiles()
@@ -647,6 +673,11 @@ async function main() {
     }
     updateRate();
     globe.render(now / 1000);
+    if (fossilCard.isOpen && fossilCard.site) {
+      const at = globe.fossilScreen(fossilCard.site.index);
+      const r = $("globe").getBoundingClientRect();
+      fossilCard.update(at ? [at[0] + r.left, at[1] + r.top] : null);
+    }
     compassNeedle.setAttribute("transform", `rotate(${(-globe.heading * 180) / Math.PI} 20 20)`);
     compass.classList.toggle("tilted", globe.tilt > 0.03 || Math.abs(Math.sin(globe.heading)) > 0.03 || Math.cos(globe.heading) < 0);
     compassTilt.textContent = globe.tilt > 0.03 ? `${Math.round((globe.tilt * 180) / Math.PI)}°` : "";

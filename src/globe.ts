@@ -433,6 +433,7 @@ export class Globe {
         pts.set(ev.pointerId, { x: ev.clientX, y: ev.clientY });
         el.setPointerCapture(ev.pointerId);
         this.spin = null;
+        this.flight = null;
         if (active.size === 2) {
           // two fingers: pinch = zoom, twist = turn, slide up/down = tilt
           grab = null;
@@ -873,6 +874,21 @@ export class Globe {
     this.applyRig();
   }
 
+  /** Screen position (px) of a fossil site now, or null if it is behind the globe / hidden. */
+  fossilScreen(i: number): [number, number] | null {
+    if (!this.fossils || !this.fossils.points.visible) return null;
+    return this.screen(this.fossils.worldPos(i, this.rotData));
+  }
+
+  /** Glide the view to a direction (world space) at a height above the ground (globe units). */
+  flyTo(dir: THREE.Vector3, alt: number) {
+    this.focus = null;
+    this.spin = null;
+    this.opts.follow = false;
+    this.flight = { dir: dir.clone().normalize(), alt };
+  }
+  private flight: { dir: THREE.Vector3; alt: number } | null = null;
+
   /** Index of the fossil site nearest a canvas point, or -1. */
   pickFossil(x: number, y: number, radius: number): number {
     if (!this.fossils || !this.fossils.points.visible) return -1;
@@ -1026,6 +1042,15 @@ export class Globe {
         cur.copy(target);
       }
       this.eye.copy(cur.multiplyScalar(d));
+    } else if (this.flight) {
+      const f = this.flight;
+      const cur = this.eye.clone().normalize();
+      const k = 1 - Math.exp(-dt * 2.4);
+      cur.lerp(f.dir, k).normalize();
+      const alt = this.altitude();
+      const na = Math.exp(Math.log(Math.max(alt, 1e-5)) + (Math.log(f.alt) - Math.log(Math.max(alt, 1e-5))) * k);
+      this.eye.copy(cur.multiplyScalar(this.groundAt(cur) + na));
+      if (cur.dot(f.dir) > 0.99999 && Math.abs(na - f.alt) / f.alt < 0.01) this.flight = null;
     } else if (this.spin) {
       // momentum after a flick, fading out over about a third of a second
       const w = this.spin.length();

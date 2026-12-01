@@ -1,5 +1,11 @@
 import * as THREE from "three";
 import { Fossils, latLonToXyz, rotate } from "./data";
+import { UNITS, Unit } from "./geotime";
+
+/** The geological period (or eon, for the Precambrian without periods) a time falls in. */
+export function periodAt(t: number): Unit | undefined {
+  return UNITS.find((u) => u.level === 2 && t <= u.start && t >= u.end) ?? UNITS.find((u) => u.level === 1 && t <= u.start && t >= u.end);
+}
 
 // Fossil sites as glowing points. Each rides its tectonic plate (same rotation texture
 // as the continents) and is visible while the current time falls inside its age range.
@@ -9,15 +15,19 @@ const R = 1.0048;
 
 const VERT = /* glsl */ `
 uniform sampler2D uRot;
-uniform float uTime, uPad, uScale, uCamDist;
+uniform float uTime, uPad, uScale, uCamDist, uSelected;
 uniform float uMask[${MAX_GROUPS}];
 uniform vec3 uColor[${MAX_GROUPS}];
 in float aSeries;
 in vec2 aAge;
 in float aGroup;
 in float aCount;
+in vec3 aPeriod;
+in float aIndex;
 out vec3 vColor;
+out vec3 vRing;
 out float vAlpha;
+out float vSel;
 vec3 qrot(vec4 q, vec3 v){ return v + 2.0*cross(q.xyz, cross(q.xyz, v) + q.w*v); }
 void main(){
   int g = int(aGroup + 0.5);
@@ -31,25 +41,35 @@ void main(){
   if (dot(w, cameraPosition) <= dot(w, w)) { gl_Position = vec4(2.0, 2.0, 2.0, 1.0); gl_PointSize = 0.0; return; }
   gl_Position = projectionMatrix * modelViewMatrix * vec4(w, 1.0);
   // a little bigger when zoomed in, but capped so close-ups are not covered in dots
-  float zoom = clamp(2.6 / max(uCamDist - 0.6, 0.15), 0.8, 1.5);
-  gl_PointSize = (4.5 + 1.8 * log2(1.0 + aCount)) * uScale * zoom;
-  vColor = uColor[g];
+  // small from orbit (less clutter), a little bigger up close, capped
+  float zoom = clamp(2.2 / max(uCamDist - 0.7, 0.2), 0.6, 1.4);
+  float sel = abs(aIndex - uSelected) < 0.5 ? 1.0 : 0.0;
+  gl_PointSize = ((3.2 + 1.5 * log2(1.0 + aCount)) * zoom + sel * 10.0) * uScale;
+  vColor = aPeriod;      // fill: the geological period (same colours as the timeline)
+  vRing = uColor[g];     // ring: the life group
   vAlpha = a;
+  vSel = sel;
 }
 `;
 
 const FRAG = /* glsl */ `
 precision highp float;
 in vec3 vColor;
+in vec3 vRing;
 in float vAlpha;
+in float vSel;
 out vec4 outColor;
 void main(){
   float d = length(gl_PointCoord - 0.5) * 2.0;
   if (d > 1.0) discard;
-  float core = smoothstep(1.0, 0.55, d);
-  float rim = smoothstep(0.55, 0.75, d) * smoothstep(1.0, 0.8, d);
-  vec3 c = mix(vColor, vec3(0.05), rim * 0.8);
-  outColor = vec4(c, max(core, rim) * vAlpha * 0.95);
+  float aa = fwidth(d) * 1.5;
+  float ringIn = vSel > 0.5 ? 0.62 : 0.58;
+  vec3 c = vColor * (1.05 - 0.25 * d);                          // a little rounded shading
+  c = mix(c, vRing, smoothstep(ringIn - aa, ringIn + aa, d));    // group ring
+  c = mix(c, vec3(0.04), smoothstep(0.86 - aa, 0.86 + aa, d));  // dark outline
+  if (vSel > 0.5) c = mix(c, vec3(1.0), smoothstep(0.80 - aa, 0.80, d) * (1.0 - smoothstep(0.90, 0.90 + aa, d)));
+  float alpha = 1.0 - smoothstep(1.0 - aa, 1.0, d);
+  outColor = vec4(c, alpha * vAlpha);
 }
 `;
 
@@ -58,6 +78,7 @@ export class FossilLayer {
   private uniforms: Record<string, THREE.IUniform>;
   private xyz: Float32Array; // present-day unit vectors
   mask: boolean[];
+  periods: (Unit | undefined)[];
   private t = 0;
   private pad = 1;
 
@@ -67,11 +88,19 @@ export class FossilLayer {
     const series = new Float32Array(n);
     const group = new Float32Array(n);
     const count = new Float32Array(n);
+    const period = new Float32Array(n * 3);
+    const index = new Float32Array(n);
+    this.periods = [];
     for (let i = 0; i < n; i++) {
       this.xyz.set(latLonToXyz(data.pos[i * 2], data.pos[i * 2 + 1]), i * 3);
       group[i] = data.meta[i * 4];
       count[i] = data.meta[i * 4 + 1];
       series[i] = data.meta[i * 4 + 2];
+      const u = periodAt((data.age[i * 2] + data.age[i * 2 + 1]) / 2);
+      this.periods.push(u);
+      const c = new THREE.Color(u?.color ?? "#cccccc");
+      period.set([c.r, c.g, c.b], i * 3);
+      index[i] = i;
     }
     const geo = new THREE.BufferGeometry();
     geo.setAttribute("position", new THREE.BufferAttribute(this.xyz, 3));
@@ -79,6 +108,8 @@ export class FossilLayer {
     geo.setAttribute("aAge", new THREE.BufferAttribute(data.age, 2));
     geo.setAttribute("aGroup", new THREE.BufferAttribute(group, 1));
     geo.setAttribute("aCount", new THREE.BufferAttribute(count, 1));
+    geo.setAttribute("aPeriod", new THREE.BufferAttribute(period, 3));
+    geo.setAttribute("aIndex", new THREE.BufferAttribute(index, 1));
     geo.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 1.1);
 
     this.mask = data.groups.map(() => true);
@@ -88,6 +119,7 @@ export class FossilLayer {
       uCamDist: camDist,
       uTime: { value: 0 },
       uPad: { value: 1 },
+      uSelected: { value: -1 },
       uScale: { value: Math.min(window.devicePixelRatio, 2) },
       uMask: { value: Array.from({ length: MAX_GROUPS }, () => 1) },
       uColor: { value: colors },
@@ -168,6 +200,30 @@ export class FossilLayer {
     return best;
   }
 
+  select(i: number) {
+    this.uniforms.uSelected.value = i;
+  }
+
+  /** World position of a site at the current rotations. */
+  worldPos(i: number, rot: Float32Array): THREE.Vector3 {
+    const m = this.data.meta;
+    const p = rotate(rot, m[i * 4 + 2] * 4, [this.xyz[i * 3], this.xyz[i * 3 + 1], this.xyz[i * 3 + 2]]);
+    return new THREE.Vector3(p[0], p[2], -p[1]).multiplyScalar(R);
+  }
+
+  /** Other sites alive now within km of site i (nearest first). */
+  nearby(i: number, km: number, max = 12): { i: number; km: number }[] {
+    const out: { i: number; km: number }[] = [];
+    const ax = this.xyz[i * 3], ay = this.xyz[i * 3 + 1], az = this.xyz[i * 3 + 2];
+    const cosMax = Math.cos(km / 6371);
+    for (let j = 0; j < this.data.count; j++) {
+      if (j === i || !this.alive(j)) continue;
+      const d = ax * this.xyz[j * 3] + ay * this.xyz[j * 3 + 1] + az * this.xyz[j * 3 + 2];
+      if (d >= cosMax) out.push({ i: j, km: Math.acos(Math.min(1, d)) * 6371 });
+    }
+    return out.sort((a, b) => a.km - b.km).slice(0, max);
+  }
+
   /** Human-readable details of a site. */
   describe(i: number) {
     const d = this.data;
@@ -184,6 +240,9 @@ export class FossilLayer {
       min: d.age[i * 2 + 1],
       lat: d.pos[i * 2],
       lng: d.pos[i * 2 + 1],
+      period: this.periods[i],
+      index: i,
+      groupIndex: d.meta[i * 4],
     };
   }
 }
