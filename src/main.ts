@@ -12,7 +12,6 @@ import { Diorama } from "./diorama";
 import { DIORAMAS } from "./dioramas";
 import { PRESENT_YEAR } from "./places";
 import { Music } from "./music";
-import { LandscapeLens } from "./landscape";
 import { Globe } from "./globe";
 import { Timeline } from "./timeline";
 
@@ -626,64 +625,6 @@ async function main() {
     }, 400);
   };
 
-  // ------------------------------------------------------------------ 3D landscape pop-ups
-  const lens = new LandscapeLens();
-  let lensPoint: { dir: { x: number; y: number; z: number }; at: [number, number] } | null = null;
-  let hoverTimer = 0;
-  let hoverAt: [number, number] | null = null;
-  const LENS_MAX_KM = 400;
-  const lensBox = $<HTMLInputElement>("opt-lens");
-  const nearestName = (lat: number, lon: number) => {
-    let best = "", bd = 150;
-    const all = [...PLACES.map((p) => ({ name: p.name, lat: p.lat, lon: p.lon })), ...m.cities];
-    for (const c of all) {
-      const d = 6371 * Math.acos(Math.min(1, Math.sin((lat * Math.PI) / 180) * Math.sin((c.lat * Math.PI) / 180) + Math.cos((lat * Math.PI) / 180) * Math.cos((c.lat * Math.PI) / 180) * Math.cos(((lon - c.lon) * Math.PI) / 180)));
-      if (d < bd) { bd = d; best = c.name; }
-    }
-    return best || undefined;
-  };
-  const tryLens = (x: number, y: number, pinned: boolean) => {
-    if (!lensBox.checked || diorama.isOpen || t > 0.6) return false;
-    const altKm = globe.altitude() * 6371;
-    if (altKm > LENS_MAX_KM) return false;
-    const dir = globe.dirAt(x, y);
-    if (!dir) return false;
-    const h = globe.heightAt(dir);
-    const sea = climateAt(t, data.lr04, m.maxTime).seaLevel;
-    if (h === null || h <= sea + 1) return false; // land only
-    const lat = (Math.asin(dir.y) * 180) / Math.PI, lon = (Math.atan2(-dir.z, dir.x) * 180) / Math.PI;
-    const r = $("globe").getBoundingClientRect();
-    const at: [number, number] = [x + r.left, y + r.top];
-    lensPoint = { dir: { x: dir.x, y: dir.y, z: dir.z }, at };
-    lens.show({
-      lat, lon,
-      sizeKm: Math.min(60, Math.max(4, altKm * 0.35)),
-      natural: t > 0.0003, seaLevel: sea,
-      yearsAgo: t > 0.0003 ? formatTime(t, false).toLowerCase() : "today",
-      near: nearestName(lat, lon),
-    }, at);
-    if (pinned) lens.pinned = true;
-    return true;
-  };
-  globe.onHover = (x, y) => {
-    const r = $("globe").getBoundingClientRect();
-    // moving away from an unpinned lens closes it
-    if (lens.isOpen && !lens.pinned && lensPoint && Math.hypot(x + r.left - lensPoint.at[0], y + r.top - lensPoint.at[1]) > 60 && !lens.contains(x + r.left, y + r.top)) lens.close();
-    if (hoverAt && Math.hypot(x - hoverAt[0], y - hoverAt[1]) < 4) return;
-    hoverAt = [x, y];
-    clearTimeout(hoverTimer);
-    if (lens.pinned) return;
-    hoverTimer = window.setTimeout(() => tryLens(x, y, false), 550); // rest the pointer to raise the land
-  };
-  globe.onHoverEnd = () => {
-    clearTimeout(hoverTimer);
-    hoverAt = null;
-  };
-  globe.onLongPress = (x, y) => {
-    if (!tryLens(x, y, true)) showHtmlToast(`<b>3D landscape</b><p>Zoom in below ${LENS_MAX_KM} km and press and hold on land${t > 0.6 ? " (for the last 600,000 years)" : ""}.</p>`, 3500);
-  };
-  lens.onClosed = () => (lensPoint = null);
-
   const compass = $<HTMLButtonElement>("compass");
   const compassNeedle = compass.querySelector(".needle")!;
   const compassTilt = compass.querySelector<HTMLElement>(".tilt-ind")!;
@@ -732,14 +673,6 @@ async function main() {
     }
     updateRate();
     globe.render(now / 1000);
-    if (lens.isOpen && lensPoint) {
-      const r = $("globe").getBoundingClientRect();
-      const d = lensPoint.dir;
-      const at = globe.screenOf(globe.surfaceVec(d.x, d.y, d.z));
-      lens.update(at ? [at[0] + r.left, at[1] + r.top] : null);
-      if (at) lensPoint.at = [at[0] + r.left, at[1] + r.top];
-      if (globe.altitude() * 6371 > LENS_MAX_KM * 1.5 && !lens.pinned) lens.close();
-    }
     if (fossilCard.isOpen && fossilCard.site) {
       const at = globe.fossilScreen(fossilCard.site.index);
       const r = $("globe").getBoundingClientRect();

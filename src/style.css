@@ -599,20 +599,6 @@ dialog a { color: #9cc9ff; }
 .pop-mini button { font: inherit; font-size: 12px; cursor: pointer; color: var(--text); background: rgba(255,255,255,0.08); border: 1px solid var(--border); border-radius: 8px; padding: 5px 9px; }
 .legend-note { width: 100%; margin: 0 0 2px; font-size: 11px; color: var(--muted); }
 
-/* ---------------------------------------------------------------- 3D landscape lens */
-.landscape-pop { width: 360px; max-height: none !important; }
-.landscape-pop.big { width: min(760px, calc(100vw - 24px)); }
-.lens-view { position: relative; height: 230px; background: radial-gradient(ellipse at 50% 35%, #2b3f55 0%, #0d1522 75%); cursor: grab; }
-.landscape-pop.big .lens-view { height: min(460px, 55vh); }
-.lens-view canvas { display: block; width: 100%; height: 100%; touch-action: none; }
-.lens-loading { position: absolute; inset: 0; display: grid; place-items: center; color: var(--muted); font-size: 12px; pointer-events: none; }
-.lens-loading[hidden] { display: none; }
-.lens-info { display: flex; align-items: center; gap: 8px; padding: 8px 10px; }
-.lens-text { flex: 1; min-width: 0; display: grid; }
-.lens-title { font-size: 13px; }
-.lens-sub { font-size: 11px; color: var(--muted); }
-.lens-btn { font: inherit; width: 32px; height: 32px; cursor: pointer; color: var(--text); background: rgba(255,255,255,0.08); border: 1px solid var(--border); border-radius: 8px; flex: none; }
-@media (max-width: 720px) { .landscape-pop, .landscape-pop.big { width: auto; } .lens-view { height: 210px; } }
 @media (max-width: 720px) {
   .popover.fossil-pop { overflow-y: auto; display: block; overscroll-behavior: contain; }
   .popover.fossil-pop .pop-body { overflow: visible; }
