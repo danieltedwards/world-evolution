@@ -1,5 +1,4 @@
 import * as THREE from "three";
-import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
 import type { Climate } from "./climate";
 import { EarthData, Terrain, Tiles, latLonToXyz, rotate } from "./data";
 import { Landmark, Place, landmarkState } from "./places";
@@ -299,7 +298,6 @@ export class Globe {
   readonly renderer: THREE.WebGLRenderer;
   readonly scene = new THREE.Scene();
   readonly camera: THREE.PerspectiveCamera;
-  readonly controls: OrbitControls;
   private rotTex: THREE.DataTexture;
   private rotData: Float32Array<ArrayBuffer>;
   private plateUniforms: Record<string, THREE.IUniform>;
@@ -329,6 +327,64 @@ export class Globe {
   onTap: (x: number, y: number, pointerType: string) => void = () => {};
   fossils: FossilLayer | null = null;
   private spin: THREE.Vector3 | null = null; // momentum after release
+  /** Orbit point (looking at the globe centre). The real camera is derived from it with tilt and heading. */
+  eye = new THREE.Vector3();
+  heading = 0; // radians, clockwise from north
+  tilt = 0; // radians from straight down
+  private orient: { h: number; t: number } | null = null; // animated reset
+
+  /** Height of the orbit point above the ground (globe units). */
+  altitude() {
+    return this.eye.length() - this.groundUnder();
+  }
+
+  setAltitude(a: number) {
+    const g = this.groundUnder();
+    this.eye.setLength(Math.min(9, Math.max(g + 0.00016, g + a)));
+  }
+
+  zoomBy(f: number) {
+    if (this.focus) this.focus.userZoomed = true;
+    this.setAltitude(this.altitude() * f);
+  }
+
+  /** Steepest tilt allowed at this height: 80 degrees below ~150 km, none from orbit. */
+  private maxTilt() {
+    const km = this.altitude() * 6371;
+    const k = 1 - (Math.log10(Math.max(km, 1)) - Math.log10(150)) / (Math.log10(8000) - Math.log10(150));
+    return THREE.MathUtils.degToRad(80) * Math.min(1, Math.max(0, k));
+  }
+
+  setTilt(t: number) {
+    this.tilt = Math.min(this.maxTilt(), Math.max(0, t));
+  }
+
+  /** Back to north-up, looking straight down. */
+  resetOrientation() {
+    this.orient = { h: 0, t: 0 };
+  }
+
+  /** Place the real camera from the orbit point, heading and tilt. */
+  private applyRig() {
+    const up = this.eye.clone().normalize();
+    const groundR = this.groundAt(up);
+    const r = Math.max(0.00016, this.eye.length() - groundR);
+    const A = up.clone().multiplyScalar(groundR);
+    let north = new THREE.Vector3(0, 1, 0).addScaledVector(up, -up.y);
+    if (north.lengthSq() < 1e-8) north = new THREE.Vector3(0, 0, -1);
+    north.normalize();
+    const east = new THREE.Vector3().crossVectors(north, up);
+    const fwd = north.multiplyScalar(Math.cos(this.heading)).addScaledVector(east, Math.sin(this.heading));
+    const t = Math.min(this.tilt, this.maxTilt());
+    const pos = A.clone().addScaledVector(up, r * Math.cos(t)).addScaledVector(fwd, -r * Math.sin(t));
+    // never inside a hill when tilted low
+    const gp = this.groundAt(pos.clone().normalize()) + 0.00012;
+    if (pos.length() < gp) pos.setLength(gp);
+    this.camera.position.copy(pos);
+    this.camera.up.copy(fwd).multiplyScalar(Math.cos(t)).addScaledVector(up, Math.sin(t)).normalize();
+    this.camera.lookAt(A);
+    this.camera.updateMatrixWorld();
+  }
   opts: GlobeOptions = { satellite: true, follow: true, showCities: true, showPresent: false, showGrid: true, autoRotate: false };
 
   constructor(private container: HTMLElement, private data: EarthData) {
@@ -339,22 +395,22 @@ export class Globe {
 
     this.camera = new THREE.PerspectiveCamera(38, 1, 0.01, 200);
     const start = toThree(latLonToXyz(15, 10)).multiplyScalar(3.6);
+    this.eye.copy(start);
     this.camera.position.copy(start);
+    this.camera.lookAt(0, 0, 0);
 
-    this.controls = new OrbitControls(this.camera, this.renderer.domElement);
-    this.controls.enableDamping = true;
-    this.controls.dampingFactor = 0.08;
-    this.controls.enablePan = false;
-    this.controls.maxDistance = 9;
-    this.controls.autoRotateSpeed = 0.4;
-    // Google-Earth-style dragging: the point you grab stays under your finger at every zoom,
-    // with a little momentum when you let go. OrbitControls only handles zoom (wheel / pinch).
-    // A drag also hands the camera back to the user (stops follow / place lock); a tap picks.
-    this.controls.enableRotate = false;
-    // with rotation off, OrbitControls only starts for wheel / pinch zooms: the user's zoom wins
-    this.controls.addEventListener("start", () => {
-      if (this.focus) this.focus.userZoomed = true;
-    });
+    // Camera rig (Google Earth style): one finger / left mouse grabs and drags the globe; the
+    // wheel or a pinch zooms; two fingers twist to turn and slide up/down to tilt; with a mouse,
+    // right-drag (or Ctrl/Shift + drag) turns and tilts.
+    {
+      const el = this.renderer.domElement;
+      el.addEventListener("contextmenu", (ev) => ev.preventDefault());
+      el.addEventListener("wheel", (ev) => {
+        ev.preventDefault();
+        const k = ev.deltaMode === 1 ? 0.05 : 0.0016;
+        this.zoomBy(Math.exp(ev.deltaY * k));
+      }, { passive: false });
+    }
     {
       const el = this.renderer.domElement;
       const active = new Set<number>();
@@ -362,16 +418,36 @@ export class Globe {
       let grab: THREE.Vector3 | null = null;
       let lastMove = 0;
       let lastXY = [0, 0];
+      const pts = new Map<number, { x: number; y: number }>();
+      let two: { d0: number; a0: number; my0: number; alt0: number; h0: number; t0: number } | null = null;
+      let turn: { x: number; y: number; h0: number; t0: number } | null = null;
+      const twoState = () => {
+        const [a, b] = [...pts.values()];
+        return { d: Math.hypot(a.x - b.x, a.y - b.y), a: Math.atan2(b.y - a.y, b.x - a.x), my: (a.y + b.y) / 2 };
+      };
       // recent camera directions, to measure a flick over a real time window (not one event)
       const samples: { t: number; dir: THREE.Vector3 }[] = [];
       el.addEventListener("pointerdown", (ev) => {
         lastXY = [ev.clientX, ev.clientY];
         active.add(ev.pointerId);
+        pts.set(ev.pointerId, { x: ev.clientX, y: ev.clientY });
         el.setPointerCapture(ev.pointerId);
         this.spin = null;
-        if (active.size > 1) {
-          grab = null; // pinch: leave it to OrbitControls
+        if (active.size === 2) {
+          // two fingers: pinch = zoom, twist = turn, slide up/down = tilt
+          grab = null;
           down = null;
+          const st = twoState();
+          two = { d0: st.d, a0: st.a, my0: st.my, alt0: this.altitude(), h0: this.heading, t0: this.tilt };
+          if (this.focus) this.focus.userZoomed = true;
+          return;
+        }
+        if (active.size > 2) return;
+        if (ev.button === 2 || ev.ctrlKey || ev.shiftKey || ev.altKey) {
+          // mouse: turn and tilt
+          turn = { x: ev.clientX, y: ev.clientY, h0: this.heading, t0: this.tilt };
+          down = null;
+          grab = null;
           return;
         }
         down = { x: ev.clientX, y: ev.clientY, t: performance.now(), moved: false };
@@ -380,6 +456,21 @@ export class Globe {
         lastMove = performance.now();
       });
       el.addEventListener("pointermove", (ev) => {
+        if (pts.has(ev.pointerId)) pts.set(ev.pointerId, { x: ev.clientX, y: ev.clientY });
+        if (two && active.size === 2) {
+          const st = twoState();
+          this.setAltitude(two.alt0 * (two.d0 / Math.max(10, st.d)));
+          this.heading = two.h0 - (st.a - two.a0);
+          this.setTilt(two.t0 - (st.my - two.my0) * 0.006);
+          this.onUserRotate();
+          return;
+        }
+        if (turn) {
+          this.heading = turn.h0 + (ev.clientX - turn.x) * 0.006;
+          this.setTilt(turn.t0 - (ev.clientY - turn.y) * 0.006);
+          this.onUserRotate();
+          return;
+        }
         if (!down || active.size !== 1) return;
         if (!down.moved && Math.hypot(ev.clientX - down.x, ev.clientY - down.y) > 5) {
           down.moved = true;
@@ -393,7 +484,7 @@ export class Globe {
           q = new THREE.Quaternion().setFromUnitVectors(hit, grab);
         } else {
           // finger off the globe: rotate by screen motion, scaled by height above the surface
-          const k = (2 / el.clientHeight) * Math.max(0.0005, this.camera.position.length() - this.groundUnder()) * 1.1;
+          const k = (2 / el.clientHeight) * Math.max(0.0005, this.eye.length() - this.groundUnder()) * 1.1;
           const dx = ev.clientX - lastXY[0], dy = ev.clientY - lastXY[1];
           const up = new THREE.Vector3(0, 1, 0).applyQuaternion(this.camera.quaternion);
           const right = new THREE.Vector3(1, 0, 0).applyQuaternion(this.camera.quaternion);
@@ -402,11 +493,17 @@ export class Globe {
         this.orbitBy(q);
         lastXY = [ev.clientX, ev.clientY];
         lastMove = now;
-        samples.push({ t: now, dir: this.camera.position.clone().normalize() });
+        samples.push({ t: now, dir: this.eye.clone().normalize() });
         while (samples.length > 2 && now - samples[0].t > 120) samples.shift();
       });
       const up = (ev: PointerEvent) => {
         active.delete(ev.pointerId);
+        pts.delete(ev.pointerId);
+        if (active.size < 2) two = null;
+        if (turn) {
+          turn = null;
+          return;
+        }
         if (down && !down.moved && performance.now() - down.t < 500) {
           const r = el.getBoundingClientRect();
           this.onTap(ev.clientX - r.left, ev.clientY - r.top, ev.pointerType);
@@ -420,7 +517,7 @@ export class Globe {
             const axis = new THREE.Vector3().crossVectors(a.dir, b.dir);
             const ang = Math.atan2(axis.length(), a.dir.dot(b.dir));
             if (axis.lengthSq() > 1e-12) {
-              const h = Math.max(0.0002, this.camera.position.length() - this.groundUnder());
+              const h = Math.max(0.0002, this.eye.length() - this.groundUnder());
               const w = Math.min(ang / span, 2.5 * h);
               this.spin = axis.normalize().multiplyScalar(w);
             }
@@ -642,9 +739,13 @@ export class Globe {
   }
   private stars!: THREE.Points;
 
-  /** Radius (globe units) of the visible ground under the camera. */
+  /** Radius (globe units) of the visible ground under the orbit point. */
   private groundUnder(): number {
-    const dir = this.camera.position.clone().normalize();
+    return this.groundAt(this.eye.clone().normalize());
+  }
+
+  /** Radius of the visible ground in a direction (world space). */
+  groundAt(dir: THREE.Vector3): number {
     const detail = this.detail?.opacity > 0.5 ? this.detail.groundRadius(dir) : 0;
     return Math.max(R_LAND, detail);
   }
@@ -718,8 +819,8 @@ export class Globe {
 
   /** Point the camera at a present-day lat/lon. */
   lookAt(lat: number, lon: number) {
-    const d = this.camera.position.length();
-    this.camera.position.copy(toThree(latLonToXyz(lat, lon)).multiplyScalar(d));
+    const d = this.eye.length();
+    this.eye.copy(toThree(latLonToXyz(lat, lon)).multiplyScalar(d));
   }
 
   private terrain: Terrain | null = null;
@@ -760,17 +861,16 @@ export class Globe {
 
   /** Swing the camera around the globe's centre (keeps north up). */
   private orbitBy(q: THREE.Quaternion) {
-    const d = this.camera.position.length();
-    const p = this.camera.position.clone().applyQuaternion(q).normalize();
+    const d = this.eye.length();
+    const p = this.eye.clone().applyQuaternion(q).normalize();
     // stay a little away from the poles, where "north up" breaks down
     const maxY = Math.cos(THREE.MathUtils.degToRad(3));
     if (Math.abs(p.y) > maxY) {
       const h = Math.sqrt(1 - maxY * maxY) / Math.max(1e-6, Math.hypot(p.x, p.z));
       p.set(p.x * h, Math.sign(p.y) * maxY, p.z * h);
     }
-    this.camera.position.copy(p.multiplyScalar(d));
-    this.camera.lookAt(0, 0, 0);
-    this.camera.updateMatrixWorld();
+    this.eye.copy(p.multiplyScalar(d));
+    this.applyRig();
   }
 
   /** Index of the fossil site nearest a canvas point, or -1. */
@@ -826,7 +926,7 @@ export class Globe {
     }
     const a = this.data.manifest.places?.find((x) => x.id === p.id);
     if (!a) return;
-    const dist = keepDistance ? this.camera.position.length() : 1.0 + p.tileDeg * 0.022;
+    const dist = keepDistance ? this.eye.length() : 1.0 + p.tileDeg * 0.022;
     this.focus = { id: p.id, series: a.series, xyz: latLonToXyz(p.lat, p.lon), fly: true, dist };
   }
 
@@ -914,8 +1014,8 @@ export class Globe {
       // keep the place centred as its plate moves; on first selection also fly down
       const f = this.focus;
       const target = toThree(rotate(this.rotData, f.series * 4, f.xyz)).normalize();
-      let d = this.camera.position.length();
-      const cur = this.camera.position.clone().normalize();
+      let d = this.eye.length();
+      const cur = this.eye.clone().normalize();
       if (f.fly) {
         // fly in, then lock on
         cur.lerp(target, 1 - Math.exp(-dt * 2.2)).normalize();
@@ -925,7 +1025,7 @@ export class Globe {
         // locked: the camera rides exactly with the place as its plate moves
         cur.copy(target);
       }
-      this.camera.position.copy(cur.multiplyScalar(d));
+      this.eye.copy(cur.multiplyScalar(d));
     } else if (this.spin) {
       // momentum after a flick, fading out over about a third of a second
       const w = this.spin.length();
@@ -937,13 +1037,21 @@ export class Globe {
       }
     } else if (this.opts.follow && this.followTarget.lengthSq() > 0) {
       // ease the camera toward the centre of the continents
-      const d = this.camera.position.length();
-      const cur = this.camera.position.clone().normalize();
+      const d = this.eye.length();
+      const cur = this.eye.clone().normalize();
       const k = 1 - Math.exp(-dt * 1.2);
       cur.lerp(this.followTarget, k).normalize();
-      this.camera.position.copy(cur.multiplyScalar(d));
+      this.eye.copy(cur.multiplyScalar(d));
     }
-    this.controls.autoRotate = this.opts.autoRotate && !this.opts.follow && !this.focus;
+    if (this.opts.autoRotate && !this.opts.follow && !this.focus) this.eye.applyAxisAngle(new THREE.Vector3(0, 1, 0), dt * 0.05);
+    if (this.orient) {
+      const k = 1 - Math.exp(-dt * 5);
+      let dh = this.orient.h - this.heading;
+      dh = Math.atan2(Math.sin(dh), Math.cos(dh));
+      this.heading += dh * k;
+      this.tilt += (this.orient.t - this.tilt) * k;
+      if (Math.abs(dh) < 0.002 && Math.abs(this.tilt - this.orient.t) < 0.002) this.orient = null;
+    }
     this.glideCenter(dt);
     if (this.terrain && this.terrainFade < 1 && this.lastClimate) {
       this.terrainFade = Math.min(1, this.terrainFade + dt / 1.2);
@@ -952,20 +1060,15 @@ export class Globe {
     // Zoom down to ~1 km above the actual ground (mountains included), never into it.
     const groundR = this.groundUnder();
     const minR = groundR + 0.00016;
-    this.controls.minDistance = minR;
-    if (this.camera.position.length() < minR) this.camera.position.setLength(minR);
-    const dist = this.camera.position.length();
-    const h = Math.max(1e-5, dist - groundR);
-    // each zoom step changes the height above the ground by a similar fraction
-    // OrbitControls scales the distance from the Earth's centre; to make a pinch change the
-    // height above the ground by the same ratio as the fingers, the exponent must be ~h/dist
-    this.controls.zoomSpeed = Math.min(1, Math.max(0.005, (1.1 * h) / dist));
-    this.controls.update();
-    if (this.camera.position.length() < minR) this.camera.position.setLength(minR);
+    if (this.eye.length() < minR) this.eye.setLength(minR);
+    if (this.eye.length() > 9) this.eye.setLength(9);
+    // the higher you go, the less tilt is allowed (eases back to straight down)
+    if (this.tilt > this.maxTilt()) this.tilt += (this.maxTilt() - this.tilt) * (1 - Math.exp(-dt * 4));
+    this.applyRig();
     // Near/far planes follow the altitude: up close the near plane must be tiny or the ground
     // gets clipped (you'd see inside the globe); the far plane only needs to reach the horizon.
     const d2 = this.camera.position.length();
-    const alt = Math.max(1e-5, d2 - groundR);
+    const alt = Math.max(1e-5, d2 - this.groundAt(this.camera.position.clone().normalize()));
     const horizon = Math.sqrt(Math.max(0, d2 * d2 - 1)) + 1.2;
     this.camera.near = Math.min(0.01, Math.max(3e-6, alt * 0.25));
     this.camera.far = Math.min(200, horizon + 0.5);
@@ -981,7 +1084,7 @@ export class Globe {
     this.ghost.visible = this.opts.showPresent;
     this.grid.visible = this.opts.showGrid;
     this.cityPoints.visible = this.opts.showCities;
-    this.camDist.value = this.camera.position.length();
+    this.camDist.value = this.eye.length();
     // Detailed terrain (real elevation, today's positions) for the last ~500,000 years, while
     // plates have moved only a few km; today's satellite colours only for the last ~200 years
     // (earlier: natural colours with that era's sea level and ice - no modern cities)
@@ -1054,13 +1157,13 @@ export class Globe {
     if (!show) return;
     const pos = this.cityPoints.geometry.getAttribute("position") as THREE.BufferAttribute;
     const w = this.container.clientWidth, h = this.container.clientHeight;
-    const camDir = this.camera.position.clone().normalize();
+    const camDir = this.eye.clone().normalize();
     const v = new THREE.Vector3();
     for (let i = 0; i < this.cityLabels.length; i++) {
       v.fromBufferAttribute(pos, i);
       const facing = v.clone().normalize().dot(camDir);
       const el = this.cityLabels[i];
-      if (facing < 0.15 || !this.cityVisible[i]) {
+      if (facing < 0.15 || !this.cityVisible[i] || v.dot(this.camera.position) <= v.lengthSq() * 1.0005) {
         el.style.display = "none";
         continue;
       }

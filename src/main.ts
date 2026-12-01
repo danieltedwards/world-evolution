@@ -599,6 +599,11 @@ async function main() {
     }, 400);
   };
 
+  const compass = $<HTMLButtonElement>("compass");
+  const compassNeedle = compass.querySelector(".needle")!;
+  const compassTilt = compass.querySelector<HTMLElement>(".tilt-ind")!;
+  compass.onclick = () => globe.resetOrientation();
+
   // ------------------------------------------------------------------ loop
   let last = performance.now();
   const loop = (now: number) => {
@@ -642,6 +647,9 @@ async function main() {
     }
     updateRate();
     globe.render(now / 1000);
+    compassNeedle.setAttribute("transform", `rotate(${(-globe.heading * 180) / Math.PI} 20 20)`);
+    compass.classList.toggle("tilted", globe.tilt > 0.03 || Math.abs(Math.sin(globe.heading)) > 0.03 || Math.cos(globe.heading) < 0);
+    compassTilt.textContent = globe.tilt > 0.03 ? `${Math.round((globe.tilt * 180) / Math.PI)}°` : "";
     requestAnimationFrame(loop);
   };
   requestAnimationFrame(loop);

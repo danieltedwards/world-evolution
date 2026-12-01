@@ -16,7 +16,7 @@ const MAX_Z_ELEV = 13; // deeper tiles reuse their ancestor's elevation (sub-reg
 const SEG = 32; // mesh grid per tile
 const BASE_R = 1.0035; // just above the continents
 const EARTH_M = 6.371e6;
-const MAX_LOADS = 8;
+const MAX_LOADS = 12;
 const MAX_TILES = 260;
 const SPLIT_PX = 360; // split a tile when it covers more than this many screen pixels
 
@@ -374,6 +374,17 @@ export class DetailTiles {
       // on the camera's side of the globe (with slack for big tiles)
       return t.center.dot(cam) > 1 - t.radius * 2.2 * cam.length();
     };
+    const prefetch = (t: Tile, depth: number) => {
+      if (depth <= 0 || t.z >= MAX_Z_IMAGERY) return;
+      const dist = Math.max(1e-4, cam.distanceTo(t.center) - t.radius * 0.5);
+      if (((t.radius * 2) / dist) * pxPerRad <= SPLIT_PX) return;
+      for (let q = 0; q < 4; q++) {
+        const c = this.get(t.z + 1, t.x * 2 + (q & 1), t.y * 2 + (q >> 1));
+        if (!visible(c)) continue;
+        this.request(c);
+        prefetch(c, depth - 1);
+      }
+    };
     const walk = (t: Tile) => {
       if (!visible(t)) return;
       this.request(t);
@@ -387,6 +398,7 @@ export class DetailTiles {
           if (this.ready(c)) walk(c);
           else {
             this.request(c);
+            prefetch(c, 2); // ask for the finer levels too, so detail arrives in one go
             if (c.mapState !== 3) complete = false;
           }
         }
