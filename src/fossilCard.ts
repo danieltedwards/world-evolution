@@ -301,6 +301,7 @@ export class FossilCard {
   }
 
   private onClick(ev: MouseEvent) {
+    if (this.pop.justOpened) return;
     const t = ev.target as HTMLElement;
     if (t.closest("a")) return;
     const b = t.closest<HTMLElement>("button");

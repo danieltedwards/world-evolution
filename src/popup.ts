@@ -52,7 +52,14 @@ export class Popover {
   }
 
   /** Show the box, growing out of `at` (screen px). */
+  /** True just after opening: the tap that opened it must not also press a button inside. */
+  get justOpened() {
+    return performance.now() - this.openedAt < 400;
+  }
+  private openedAt = 0;
+
   open(at: [number, number]) {
+    this.openedAt = performance.now();
     this.closing = false;
     this.anchor = at;
     this.el.getAnimations().forEach((a) => a.cancel());
@@ -109,14 +116,29 @@ export class Popover {
     const s = this.el.style;
     s.left = s.right = s.top = s.bottom = "";
     if (phone) {
-      // a bottom sheet above the controls
+      // a sheet on the other half of the screen from the point, so the point stays visible
+      const top = (document.getElementById("info")?.getBoundingClientRect().bottom ?? 0) + 8;
       s.left = "8px";
       s.right = "8px";
-      s.bottom = `${H - bar + 10}px`;
-      s.maxHeight = `${Math.min(H * 0.56, bar - 90)}px`;
+      // whichever side of the point has more room, never covering the point
+      const above = at[1] - 36 - top, below = bar - 10 - (at[1] + 36);
+      if (above > below) {
+        s.top = `${top}px`;
+        s.maxHeight = `${Math.max(230, Math.min(H * 0.5, above))}px`;
+      } else {
+        s.bottom = `${H - bar + 10}px`;
+        s.maxHeight = `${Math.max(230, Math.min(H * 0.5, below))}px`;
+      }
       return;
     }
     const w = this.el.offsetWidth || 380;
+    if (this.el.classList.contains("big")) {
+      // a large view: centred above the controls
+      const hb = Math.min(this.el.offsetHeight || 560, bar - 24);
+      s.left = `${Math.max(12, (W - w) / 2)}px`;
+      s.top = `${Math.max(12, (bar - hb) / 2)}px`;
+      return;
+    }
     const h = Math.min(this.placement === "cursor" ? 300 : 480, bar - 24); // planned height, so it never jumps
     const gap = this.placement === "cursor" ? 70 : 150;
     // the side with more room, a little above the point, never under the controls

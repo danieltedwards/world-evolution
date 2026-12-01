@@ -330,6 +330,23 @@ export class DetailTiles {
     return t.mapState === 2;
   }
 
+  /** Ground elevation (metres) under a world-space direction from loaded tiles, or null. */
+  heightAt(dir: THREE.Vector3): number | null {
+    const lat = (Math.asin(Math.max(-1, Math.min(1, dir.y))) * 180) / Math.PI;
+    const lon = (Math.atan2(-dir.z, dir.x) * 180) / Math.PI;
+    const latR = (Math.max(-85, Math.min(85, lat)) * Math.PI) / 180;
+    for (let z = MAX_Z_ELEV; z >= 1; z--) {
+      const n = 2 ** z;
+      const fx = ((lon + 180) / 360) * n;
+      const fy = ((1 - Math.log(Math.tan(latR) + 1 / Math.cos(latR)) / Math.PI) / 2) * n;
+      const t = this.tiles.get(`${z}/${Math.floor(fx)}/${Math.floor(fy)}`);
+      if (!t?.heights || !t.hsize) continue;
+      const sz = t.hsize;
+      return t.heights[Math.min(sz - 1, Math.floor((fy % 1) * sz)) * sz + Math.min(sz - 1, Math.floor((fx % 1) * sz))];
+    }
+    return null;
+  }
+
   /** Radius of the drawn ground (globe units) under a world-space direction, if detail is showing. */
   groundRadius(dir: THREE.Vector3): number {
     if (!this.group.visible) return 0;

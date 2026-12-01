@@ -323,6 +323,11 @@ export class Globe {
   private lastFrame = 0;
   /** Called when the user grabs the globe (so the UI can switch off follow mode). */
   onUserRotate: () => void = () => {};
+  /** The mouse resting over the globe (canvas px), or null when it leaves. */
+  onHover: (x: number, y: number) => void = () => {};
+  onHoverEnd: () => void = () => {};
+  /** A long press without moving (touch), canvas px. */
+  onLongPress: (x: number, y: number) => void = () => {};
   /** A tap (not a drag) on the globe, in canvas pixels. */
   onTap: (x: number, y: number, pointerType: string) => void = () => {};
   fossils: FossilLayer | null = null;
@@ -414,7 +419,8 @@ export class Globe {
     {
       const el = this.renderer.domElement;
       const active = new Set<number>();
-      let down: { x: number; y: number; t: number; moved: boolean } | null = null;
+      let down: { x: number; y: number; t: number; moved: boolean; long?: boolean } | null = null;
+      let pressTimer = 0;
       let grab: THREE.Vector3 | null = null;
       let lastMove = 0;
       let lastXY = [0, 0];
@@ -452,12 +458,28 @@ export class Globe {
           return;
         }
         down = { x: ev.clientX, y: ev.clientY, t: performance.now(), moved: false };
+        clearTimeout(pressTimer);
+        if (ev.pointerType !== "mouse") {
+          const d0 = down;
+          pressTimer = window.setTimeout(() => {
+            if (down === d0 && !d0.moved && active.size === 1) {
+              d0.long = true;
+              const r = el.getBoundingClientRect();
+              this.onLongPress(d0.x - r.left, d0.y - r.top);
+            }
+          }, 520);
+        }
         grab = this.surfacePoint(ev.clientX, ev.clientY);
         samples.length = 0;
         lastMove = performance.now();
       });
       el.addEventListener("pointermove", (ev) => {
         if (pts.has(ev.pointerId)) pts.set(ev.pointerId, { x: ev.clientX, y: ev.clientY });
+        if (active.size === 0 && ev.pointerType === "mouse") {
+          const r = el.getBoundingClientRect();
+          this.onHover(ev.clientX - r.left, ev.clientY - r.top);
+          return;
+        }
         if (two && active.size === 2) {
           const st = twoState();
           this.setAltitude(two.alt0 * (two.d0 / Math.max(10, st.d)));
@@ -500,6 +522,12 @@ export class Globe {
       const up = (ev: PointerEvent) => {
         active.delete(ev.pointerId);
         pts.delete(ev.pointerId);
+        clearTimeout(pressTimer);
+        if (down?.long) {
+          down = null;
+          grab = null;
+          return;
+        }
         if (active.size < 2) two = null;
         if (turn) {
           turn = null;
@@ -529,6 +557,9 @@ export class Globe {
         grab = null;
       };
       el.addEventListener("pointerup", up);
+      el.addEventListener("pointerleave", (ev) => {
+        if (ev.pointerType === "mouse" && active.size === 0) this.onHoverEnd();
+      });
       el.addEventListener("pointercancel", up);
     }
     this.featCentroid = this.computeCentroids();
@@ -847,6 +878,28 @@ export class Globe {
   setFossils(f: Fossils) {
     this.fossils = new FossilLayer(f, this.plateUniforms.uRot, this.camDist);
     this.scene.add(this.fossils.points);
+  }
+
+  /** Surface direction under a canvas point (px), or null if it misses the globe. */
+  dirAt(x: number, y: number): THREE.Vector3 | null {
+    const r = this.renderer.domElement.getBoundingClientRect();
+    return this.surfacePoint(x + r.left, y + r.top);
+  }
+
+  /** Screen position (canvas px) of a world point, or null behind the globe. */
+  screenOf(v: THREE.Vector3): [number, number] | null {
+    return this.screen(v);
+  }
+
+  /** A point on the visible ground in a direction. */
+  surfaceVec(x: number, y: number, z: number): THREE.Vector3 {
+    const d = new THREE.Vector3(x, y, z).normalize();
+    return d.multiplyScalar(this.groundAt(d));
+  }
+
+  /** Ground height (metres) from streamed terrain, or null if none loaded there. */
+  heightAt(dir: THREE.Vector3): number | null {
+    return this.detail.heightAt(dir);
   }
 
   /** World-space unit vector of the globe surface under a screen point, or null. */
